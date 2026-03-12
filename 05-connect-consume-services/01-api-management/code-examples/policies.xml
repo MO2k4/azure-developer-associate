@@ -1,0 +1,502 @@
+<!--
+    Azure API Management - Policy XML Examples
+    AZ-204 Exam Study Material
+-->
+
+<!-- ============================================================
+     EXAMPLE 1: Rate Limiting and Quotas
+     ============================================================ -->
+<policies>
+    <inbound>
+        <base />
+
+        <!-- Fixed-window rate limit: 20 calls per 90 seconds per subscription -->
+        <rate-limit calls="20" renewal-period="90" />
+
+        <!-- Rate limit by key: 10 calls per 60 seconds per IP address -->
+        <rate-limit-by-key
+            calls="10"
+            renewal-period="60"
+            counter-key="@(context.Request.IpAddress)" />
+
+        <!-- Quota: 5000 calls and 10MB bandwidth per 30 days per subscription -->
+        <quota calls="5000" bandwidth="10485760" renewal-period="2592000" />
+
+        <!-- Quota by key: per user identity -->
+        <quota-by-key
+            calls="1000"
+            renewal-period="604800"
+            counter-key="@(context.Request.Headers.GetValueOrDefault("Authorization","").AsJwt()?.Subject)" />
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>
+
+
+<!-- ============================================================
+     EXAMPLE 2: JWT Validation
+     ============================================================ -->
+<policies>
+    <inbound>
+        <base />
+
+        <!-- Validate JWT from Azure AD (Entra ID) -->
+        <validate-jwt
+            header-name="Authorization"
+            failed-validation-httpcode="401"
+            failed-validation-error-message="Unauthorized. Access token is missing or invalid."
+            require-expiration-time="true"
+            require-scheme="Bearer">
+            <openid-config url="https://login.microsoftonline.com/{tenant-id}/v2.0/.well-known/openid-configuration" />
+            <audiences>
+                <audience>api://your-api-client-id</audience>
+            </audiences>
+            <issuers>
+                <issuer>https://login.microsoftonline.com/{tenant-id}/v2.0</issuer>
+            </issuers>
+            <required-claims>
+                <claim name="roles" match="any">
+                    <value>API.Read</value>
+                    <value>API.Write</value>
+                </claim>
+            </required-claims>
+        </validate-jwt>
+
+        <!-- Extract claims into variables for downstream use -->
+        <set-variable name="userId" value="@{
+            var jwt = context.Request.Headers.GetValueOrDefault("Authorization","")
+                .Replace("Bearer ","").AsJwt();
+            return jwt?.Subject ?? "unknown";
+        }" />
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+    </outbound>
+    <on-error>
+        <base />
+        <set-header name="WWW-Authenticate" exists-action="override">
+            <value>Bearer error="invalid_token"</value>
+        </set-header>
+    </on-error>
+</policies>
+
+
+<!-- ============================================================
+     EXAMPLE 3: CORS Policy
+     ============================================================ -->
+<policies>
+    <inbound>
+        <base />
+
+        <!-- CORS: Allow specific origins, methods, and headers -->
+        <cors allow-credentials="true">
+            <allowed-origins>
+                <origin>https://www.contoso.com</origin>
+                <origin>https://app.contoso.com</origin>
+            </allowed-origins>
+            <allowed-methods preflight-result-max-age="600">
+                <method>GET</method>
+                <method>POST</method>
+                <method>PUT</method>
+                <method>DELETE</method>
+                <method>OPTIONS</method>
+            </allowed-methods>
+            <allowed-headers>
+                <header>Authorization</header>
+                <header>Content-Type</header>
+                <header>Accept</header>
+                <header>X-Requested-With</header>
+            </allowed-headers>
+            <expose-headers>
+                <header>X-Total-Count</header>
+                <header>X-Request-Id</header>
+            </expose-headers>
+        </cors>
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>
+
+
+<!-- ============================================================
+     EXAMPLE 4: Caching Policies
+     ============================================================ -->
+<policies>
+    <inbound>
+        <base />
+
+        <!-- Look up cached response, vary by Accept header and version query param -->
+        <cache-lookup
+            vary-by-developer="false"
+            vary-by-developer-groups="false"
+            caching-type="prefer-external"
+            downstream-caching-type="public"
+            must-revalidate="true">
+            <vary-by-header>Accept</vary-by-header>
+            <vary-by-header>Accept-Charset</vary-by-header>
+            <vary-by-query-parameter>version</vary-by-query-parameter>
+        </cache-lookup>
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+
+        <!-- Store response in cache for 120 seconds -->
+        <cache-store duration="120" />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>
+
+<!--
+     Fragment-level caching with cache-lookup-value / cache-store-value:
+     Useful for caching partial data like tokens or lookup values
+-->
+<policies>
+    <inbound>
+        <base />
+
+        <!-- Try to get a cached token -->
+        <cache-lookup-value key="backend-auth-token" variable-name="cachedToken" />
+
+        <choose>
+            <when condition="@(!context.Variables.ContainsKey("cachedToken"))">
+                <!-- Token not cached; fetch a new one -->
+                <send-request mode="new" response-variable-name="tokenResponse" timeout="20">
+                    <set-url>https://auth.example.com/token</set-url>
+                    <set-method>POST</set-method>
+                    <set-header name="Content-Type" exists-action="override">
+                        <value>application/x-www-form-urlencoded</value>
+                    </set-header>
+                    <set-body>grant_type=client_credentials&amp;client_id={{client-id}}&amp;client_secret={{client-secret}}</set-body>
+                </send-request>
+
+                <set-variable name="cachedToken"
+                    value="@((string)((IResponse)context.Variables["tokenResponse"]).Body.As<JObject>()["access_token"])" />
+
+                <!-- Cache the token for 3500 seconds (just under 1 hour) -->
+                <cache-store-value
+                    key="backend-auth-token"
+                    value="@((string)context.Variables["cachedToken"])"
+                    duration="3500" />
+            </when>
+        </choose>
+
+        <!-- Set the cached token on the outgoing request -->
+        <set-header name="Authorization" exists-action="override">
+            <value>@("Bearer " + (string)context.Variables["cachedToken"])</value>
+        </set-header>
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>
+
+
+<!-- ============================================================
+     EXAMPLE 5: Request/Response Transformation
+     ============================================================ -->
+<policies>
+    <inbound>
+        <base />
+
+        <!-- Rewrite URI: strip /external prefix -->
+        <rewrite-uri template="@{
+            var path = context.Request.Url.Path;
+            return path.Replace("/external", "");
+        }" />
+
+        <!-- Add headers to the backend request -->
+        <set-header name="X-Forwarded-For" exists-action="override">
+            <value>@(context.Request.IpAddress)</value>
+        </set-header>
+        <set-header name="X-Request-ID" exists-action="override">
+            <value>@(Guid.NewGuid().ToString())</value>
+        </set-header>
+
+        <!-- Add a query parameter -->
+        <set-query-parameter name="api-source" exists-action="skip">
+            <value>apim</value>
+        </set-query-parameter>
+
+        <!-- Transform request body using Liquid template -->
+        <set-body template="liquid">
+        {
+            "payload": {
+                "name": "{{body.firstName}} {{body.lastName}}",
+                "email": "{{body.emailAddress}}",
+                "requestedAt": "{{ 'now' | date: '%Y-%m-%dT%H:%M:%SZ' }}"
+            }
+        }
+        </set-body>
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+
+        <!-- Remove sensitive headers from the response -->
+        <set-header name="X-Powered-By" exists-action="delete" />
+        <set-header name="X-AspNet-Version" exists-action="delete" />
+        <set-header name="Server" exists-action="delete" />
+
+        <!-- Transform response body -->
+        <set-body>@{
+            var response = context.Response.Body.As<JObject>();
+            response["gateway"] = "Azure APIM";
+            response["processedAt"] = DateTime.UtcNow.ToString("o");
+            return response.ToString();
+        }</set-body>
+
+        <!-- Convert XML response to JSON -->
+        <!-- <xml-to-json kind="direct" apply="always" consider-accept-header="true" /> -->
+
+        <!-- Find and replace in response body -->
+        <find-and-replace from="internal.contoso.com" to="api.contoso.com" />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>
+
+
+<!-- ============================================================
+     EXAMPLE 6: Mock Response
+     ============================================================ -->
+<policies>
+    <inbound>
+        <base />
+
+        <!--
+            Return a mock response based on the response definition in the API schema.
+            The status-code and content-type must match a defined response in the operation.
+            No request is forwarded to the backend.
+        -->
+        <mock-response status-code="200" content-type="application/json" />
+    </inbound>
+    <backend>
+        <!-- backend section is skipped when mock-response is used -->
+        <base />
+    </backend>
+    <outbound>
+        <base />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>
+
+<!-- Mock response with inline body (alternative approach using return-response) -->
+<policies>
+    <inbound>
+        <base />
+        <return-response>
+            <set-status code="200" reason="OK" />
+            <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+            </set-header>
+            <set-body>{
+    "id": 1,
+    "name": "Mock Product",
+    "status": "available",
+    "message": "This is a mocked response from APIM"
+}</set-body>
+        </return-response>
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>
+
+
+<!-- ============================================================
+     EXAMPLE 7: Set Backend Service
+     ============================================================ -->
+<policies>
+    <inbound>
+        <base />
+
+        <!-- Route to different backends based on a header value -->
+        <choose>
+            <when condition="@(context.Request.Headers.GetValueOrDefault("X-Api-Version","v1") == "v2")">
+                <set-backend-service base-url="https://backend-v2.contoso.com/api" />
+            </when>
+            <otherwise>
+                <set-backend-service base-url="https://backend-v1.contoso.com/api" />
+            </otherwise>
+        </choose>
+
+        <!-- Alternatively, use a named backend -->
+        <!-- <set-backend-service backend-id="my-named-backend" /> -->
+    </inbound>
+    <backend>
+        <!-- Configure backend request timeout -->
+        <forward-request timeout="30" follow-redirects="true" buffer-request-body="true" />
+    </backend>
+    <outbound>
+        <base />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>
+
+
+<!-- ============================================================
+     EXAMPLE 8: IP Filtering
+     ============================================================ -->
+<policies>
+    <inbound>
+        <base />
+
+        <!-- Allow only specific IP addresses -->
+        <ip-filter action="allow">
+            <address>203.0.113.10</address>
+            <address-range from="10.0.0.0" to="10.0.0.255" />
+        </ip-filter>
+
+        <!-- Or deny specific IPs (use one or the other, not both) -->
+        <!--
+        <ip-filter action="forbid">
+            <address>192.168.1.100</address>
+            <address-range from="172.16.0.0" to="172.16.255.255" />
+        </ip-filter>
+        -->
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+    </outbound>
+    <on-error>
+        <base />
+    </on-error>
+</policies>
+
+
+<!-- ============================================================
+     EXAMPLE 9: Send-Request for External Calls
+     ============================================================ -->
+<policies>
+    <inbound>
+        <base />
+
+        <!-- Call an external authorization service before forwarding -->
+        <send-request mode="new" response-variable-name="authResponse" timeout="10" ignore-error="false">
+            <set-url>https://auth.contoso.com/api/authorize</set-url>
+            <set-method>POST</set-method>
+            <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+            </set-header>
+            <set-body>@{
+                return new JObject(
+                    new JProperty("userId", context.Request.Headers.GetValueOrDefault("X-User-Id", "")),
+                    new JProperty("resource", context.Request.Url.Path),
+                    new JProperty("method", context.Request.Method)
+                ).ToString();
+            }</set-body>
+        </send-request>
+
+        <!-- Check authorization result -->
+        <choose>
+            <when condition="@(((IResponse)context.Variables["authResponse"]).StatusCode != 200)">
+                <return-response>
+                    <set-status code="403" reason="Forbidden" />
+                    <set-body>{"error": "Access denied by authorization service"}</set-body>
+                </return-response>
+            </when>
+        </choose>
+
+        <!-- Fire-and-forget: log the request to an external service -->
+        <send-one-way-request mode="new">
+            <set-url>https://logging.contoso.com/api/audit</set-url>
+            <set-method>POST</set-method>
+            <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+            </set-header>
+            <set-body>@{
+                return new JObject(
+                    new JProperty("api", context.Api.Name),
+                    new JProperty("operation", context.Operation.Name),
+                    new JProperty("ip", context.Request.IpAddress),
+                    new JProperty("timestamp", DateTime.UtcNow.ToString("o"))
+                ).ToString();
+            }</set-body>
+        </send-one-way-request>
+    </inbound>
+    <backend>
+        <base />
+    </backend>
+    <outbound>
+        <base />
+
+        <!-- Enrich the response with data from another API -->
+        <send-request mode="new" response-variable-name="enrichData" timeout="10" ignore-error="true">
+            <set-url>@("https://metadata.contoso.com/api/enrich?id=" +
+                context.Response.Body.As<JObject>(preserveContent: true)["id"])</set-url>
+            <set-method>GET</set-method>
+        </send-request>
+
+        <choose>
+            <when condition="@(context.Variables.ContainsKey("enrichData") &&
+                ((IResponse)context.Variables["enrichData"]).StatusCode == 200)">
+                <set-body>@{
+                    var original = context.Response.Body.As<JObject>();
+                    var extra = ((IResponse)context.Variables["enrichData"]).Body.As<JObject>();
+                    original["metadata"] = extra;
+                    return original.ToString();
+                }</set-body>
+            </when>
+        </choose>
+    </outbound>
+    <on-error>
+        <base />
+        <return-response>
+            <set-status code="500" reason="Internal Server Error" />
+            <set-header name="Content-Type" exists-action="override">
+                <value>application/json</value>
+            </set-header>
+            <set-body>@{
+                return new JObject(
+                    new JProperty("error", "An error occurred processing your request"),
+                    new JProperty("requestId", context.RequestId.ToString()),
+                    new JProperty("details", context.LastError.Message)
+                ).ToString();
+            }</set-body>
+        </return-response>
+    </on-error>
+</policies>
