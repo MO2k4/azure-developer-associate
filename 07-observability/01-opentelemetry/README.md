@@ -1,24 +1,41 @@
-# OpenTelemetry
+# OpenTelemetry for Azure Monitor
 
-## Learning Path 7: Observability
+## Overview
 
-> **Status:** Placeholder -- content will be added in Chunk 5.
+OpenTelemetry (OTel) is a vendor-neutral observability framework that provides standardized APIs, SDKs, and tools for generating telemetry data (traces, metrics, logs). Azure Monitor provides an OpenTelemetry distribution for .NET that simplifies sending telemetry to Application Insights while maintaining portability across observability backends.
 
-### Overview
+This topic covers the Azure Monitor OpenTelemetry Distro for .NET, custom instrumentation, distributed tracing patterns, and sampling configuration --- all critical for AI-200 exam readiness.
 
-This module will cover OpenTelemetry (OTel) as the instrumentation standard for AI-200:
+## Learning Objectives
 
-- OpenTelemetry concepts (traces, metrics, logs)
-- OTel SDK setup for .NET applications
-- Configuring exporters (Azure Monitor, OTLP)
-- Custom spans and metrics for AI workloads
-- Distributed tracing across microservices
-- Correlation between AI model calls and application traces
+After completing this topic, you will be able to:
 
-### AI-200 Relevance
+- Configure the Azure Monitor OpenTelemetry Distro in ASP.NET Core applications
+- Create custom spans and traces for business-critical operations
+- Implement custom metrics (counters, histograms, gauges) for application monitoring
+- Configure sampling strategies to control telemetry volume and cost
+- Understand distributed tracing correlation (trace ID, span ID, W3C TraceContext)
+- Use exporters to route telemetry to Azure Monitor and other backends
+- Diagnose distributed applications using trace correlation in Application Insights
 
-OpenTelemetry replaces the proprietary Application Insights SDK as the primary instrumentation approach. This is a significant change from AZ-204, reflecting the industry shift toward vendor-neutral observability.
+## Exam Relevance (AI-200)
 
-### Microsoft Learn
+- **Medium-high weight** --- OpenTelemetry is the recommended instrumentation approach for new .NET applications
+- Expect questions on distro setup, custom spans, sampling configuration, and the relationship between OTel concepts and Application Insights tables
+- Code-based questions may test `ActivitySource`, `Meter`, and `UseAzureMonitor()` configuration
 
-- [OpenTelemetry with Azure Monitor](https://learn.microsoft.com/en-us/azure/azure-monitor/app/opentelemetry-overview)
+## Prerequisites
+
+- .NET 8 SDK installed
+- Azure subscription with Application Insights resource (workspace-based)
+- Familiarity with ASP.NET Core middleware pipeline
+
+## Files in This Topic
+
+| File | Description |
+|------|-------------|
+| [notes.md](notes.md) | Comprehensive study notes on OpenTelemetry with Azure Monitor |
+| [cheat-sheet.md](cheat-sheet.md) | NuGet packages, configuration patterns, key APIs |
+| [practice-questions.md](practice-questions.md) | 10 multiple-choice questions with detailed explanations |
+| [hands-on-lab.md](hands-on-lab.md) | Step-by-step lab for instrumenting an ASP.NET Core app |
+| [code-examples/](code-examples/) | C# examples for custom traces, metrics, and exporters |
