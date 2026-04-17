@@ -6,7 +6,7 @@ Implement vector search and embedding storage using Azure Database for PostgreSQ
 
 | # | Topic | Status | Description |
 |---|-------|--------|-------------|
-| 01 | [PostgreSQL Fundamentals](01-postgresql-fundamentals/) | Placeholder | Flexible Server, configuration, connectivity |
+| 01 | [PostgreSQL Fundamentals](01-postgresql-fundamentals/) | Complete | Flexible Server, configuration, connectivity |
 | 02 | [pgvector Embeddings](02-pgvector-embeddings/) | Placeholder | Extension setup, embedding storage, indexing |
 | 03 | [Vector Search Optimization](03-vector-search-optimization/) | Placeholder | HNSW/IVFFlat indexes, query tuning, hybrid search |
 
