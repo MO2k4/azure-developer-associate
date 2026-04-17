@@ -1,75 +1,79 @@
-# AZ-204: Developing Solutions for Microsoft Azure — Study Guide
+# Azure AI Cloud Developer Associate (AI-200) Study Guide
 
-Comprehensive study guide for the **Microsoft Certified: Azure Developer Associate** certification exam.
+**Formerly AZ-204 -- restructured for AI-200 (beta April 2026, GA July 2026)**
 
-- **Exam**: AZ-204
-- **Level**: Intermediate
-- **Duration**: 100 minutes
-- **Passing Score**: 700/1000
-- **Last Updated**: January 14, 2026
+Comprehensive study guide for the **Microsoft Certified: Azure AI Cloud Developer Associate** certification exam.
 
-## Exam Domains & Weights
+| Detail | Value |
+|--------|-------|
+| **Exam** | AI-200 |
+| **Full Name** | Azure AI Cloud Developer Associate |
+| **Replaces** | AZ-204 (retiring August 31, 2026) |
+| **Level** | Intermediate |
+| **Duration** | 100 minutes |
+| **Format** | Multiple choice, case studies, scenario-based |
+| **Beta** | April 2026 |
+| **GA** | July 2026 (estimated) |
+| **Course** | AI-200T00 |
 
-| # | Domain | Weight | Directory |
-|---|--------|--------|-----------|
-| 1 | [Develop Azure Compute Solutions](01-compute-solutions/) | **25–30%** | `01-compute-solutions/` |
-| 2 | [Develop for Azure Storage](02-azure-storage/) | **15–20%** | `02-azure-storage/` |
-| 3 | [Implement Azure Security](03-azure-security/) | **15–20%** | `03-azure-security/` |
-| 4 | [Monitor, Troubleshoot & Optimize](04-monitor-troubleshoot/) | **5–10%** | `04-monitor-troubleshoot/` |
-| 5 | [Connect to & Consume Azure Services](05-connect-consume-services/) | **20–25%** | `05-connect-consume-services/` |
+## Study Plan (8 Weeks)
 
-## Directory Structure
+| Week | Learning Path | Focus |
+|------|--------------|-------|
+| 1 | [Container Hosting](01-container-hosting/) | ACR, App Service containers, Container Apps |
+| 2 | [Container Hosting](01-container-hosting/) | AKS deployment, configuration, monitoring |
+| 3 | [Cosmos DB](02-cosmos-db/) + [PostgreSQL](03-postgresql-vector-search/) | NoSQL + vector search with pgvector |
+| 4 | [Azure Managed Redis](04-azure-managed-redis/) | Data operations, messaging, vector storage |
+| 5 | [Backend Services](05-backend-services/) | Functions, Service Bus, Event Grid |
+| 6 | [Secrets & Configuration](06-secrets-and-configuration/) | Key Vault, managed identities, App Configuration |
+| 7 | [Observability](07-observability/) | OpenTelemetry, Azure Monitor, KQL |
+| 8 | Review | Practice exams, hands-on labs, cheat sheets |
+
+## Learning Paths
+
+| # | Learning Path | Topics | Status |
+|---|--------------|--------|--------|
+| 1 | [Container Hosting](01-container-hosting/) | ACR, App Service Containers, Container Apps, AKS (x3) | Migrated + Placeholders |
+| 2 | [Cosmos DB](02-cosmos-db/) | Cosmos DB NoSQL with vector search | Migrated (reshape pending) |
+| 3 | [PostgreSQL Vector Search](03-postgresql-vector-search/) | Flexible Server, pgvector, HNSW indexes | Placeholder |
+| 4 | [Azure Managed Redis](04-azure-managed-redis/) | Data operations, pub/sub, vector storage | Placeholder |
+| 5 | [Backend Services](05-backend-services/) | Service Bus, Event Grid, Azure Functions | Migrated |
+| 6 | [Secrets & Configuration](06-secrets-and-configuration/) | Key Vault, managed identities, App Configuration | Migrated |
+| 7 | [Observability](07-observability/) | OpenTelemetry, logs/metrics analysis | Placeholder + Migrated |
+
+## Topic File Structure
 
 Each topic directory contains:
 
 | File | Purpose |
 |------|---------|
-| `README.md` | Overview, learning objectives, exam relevance |
-| `notes.md` | Comprehensive study notes with key concepts |
-| `code-examples/` | Practical C# / .NET code snippets |
-| `practice-questions.md` | Self-assessment questions with detailed answers |
-| `hands-on-lab.md` | Step-by-step lab exercises (Azure CLI / Portal) |
-| `cheat-sheet.md` | Quick-reference commands, configs, and gotchas |
+| `README.md` | Overview, learning objectives, AI-200 relevance |
+| `notes.md` | Comprehensive study notes |
+| `code-examples/` | Practical code snippets |
+| `practice-questions.md` | Self-assessment questions with answers |
+| `hands-on-lab.md` | Step-by-step lab exercises |
+| `cheat-sheet.md` | Quick-reference for exam review |
 
-## Suggested Study Plan
+## AZ-204 Archive
 
-### Phase 1: Core Compute (Week 1–2)
-Focus on Domain 1 — the heaviest-weighted section at 25–30%.
-1. Containerized Solutions (ACR, ACI, Container Apps)
-2. App Service Web Apps (config, scaling, deployment slots)
-3. Azure Functions (triggers, bindings, hosting)
+Topics removed from AI-200 are preserved in [`archive/az-204/`](archive/az-204/) for reference:
+- API Management
+- Blob Storage
+- Event Hubs
+- Microsoft Graph, SAS, and MSAL
 
-### Phase 2: Storage & Services (Week 3–4)
-Cover Domains 2 and 5 — combined 35–45%.
-1. Cosmos DB (consistency levels, SDK, change feed)
-2. Blob Storage (lifecycle, properties, SDK)
-3. API Management (policies, access control)
-4. Event Grid & Event Hubs
-5. Service Bus & Queue Storage
-
-### Phase 3: Security (Week 5)
-Domain 3 at 15–20%.
-1. Microsoft Identity Platform & MSAL
-2. Shared Access Signatures
-3. Microsoft Graph
-4. Key Vault, Managed Identities, App Configuration
-
-### Phase 4: Monitoring & Review (Week 6)
-Domain 4 plus full review.
-1. Application Insights (metrics, logs, traces, availability tests)
-2. Review all cheat sheets
-3. Take practice assessments
+See the [AZ-204 to AI-200 transition article](docs/az204-to-ai200-transition.md) for a detailed analysis of what changed and why.
 
 ## Official Resources
 
-- [AZ-204 Study Guide](https://learn.microsoft.com/en-us/credentials/certifications/resources/study-guides/az-204)
-- [AZ-204 Learning Paths](https://learn.microsoft.com/en-us/credentials/certifications/azure-developer/)
-- [Practice Assessment](https://learn.microsoft.com/en-us/credentials/certifications/exams/az-204/practice/assessment?assessment-type=practice&assessmentId=35)
-- [Exam Readiness Videos](https://learn.microsoft.com/en-us/shows/exam-readiness-zone/?terms=az-204)
+- [AI-200 Exam Page](https://learn.microsoft.com/en-us/credentials/certifications/) (available when beta opens)
+- [AI-200T00 Training Course](https://learn.microsoft.com/en-us/training/) (available when beta opens)
+- [Microsoft Learn Paths](https://learn.microsoft.com/en-us/credentials/certifications/)
 - [Azure Documentation](https://learn.microsoft.com/en-us/azure/)
 
 ## Prerequisites
 
 - At least 2 years of programming experience
-- Proficiency with Azure SDKs, Azure CLI, and Azure PowerShell
+- Proficiency with Azure SDKs, Azure CLI, and containerized applications
 - Understanding of cloud concepts (AZ-900 recommended)
+- Familiarity with AI concepts (embeddings, vector search, RAG patterns)

@@ -1,0 +1,93 @@
+# Cheat Sheet -- Azure Event Grid
+
+## Event Grid Event Schema Fields
+
+### EventGridEvent
+
+| Field | Description | Set By |
+|-------|-------------|--------|
+| `id` | Unique event identifier | Publisher |
+| `topic` | Full resource path | Event Grid (system) or Publisher (custom) |
+| `subject` | Event subject path | Publisher |
+| `eventType` | Registered event type | Publisher |
+| `eventTime` | UTC time event generated | Publisher |
+| `data` | Event payload | Publisher |
+| `dataVersion` | Data schema version | Publisher |
+| `metadataVersion` | Metadata schema version | Event Grid (always "1") |
+
+### CloudEvents v1.0
+
+| Field | Maps to EventGridEvent | Required |
+|-------|----------------------|----------|
+| `specversion` | (none, always "1.0") | Yes |
+| `id` | `id` | Yes |
+| `source` | `topic` | Yes |
+| `type` | `eventType` | Yes |
+| `time` | `eventTime` | No |
+| `subject` | `subject` | No |
+| `datacontenttype` | (none) | No |
+| `data` | `data` | No |
+
+---
+
+## Filter Types
+
+| Filter Type | Property | Example |
+|------------|----------|---------|
+| **Event Type** | `includedEventTypes` | `["Microsoft.Storage.BlobCreated"]` |
+| **Subject Prefix** | `subjectBeginsWith` | `/blobServices/default/containers/images/` |
+| **Subject Suffix** | `subjectEndsWith` | `.jpg` |
+| **Advanced** | Various operators | `data.quantity > 100` |
+
+**Limits:** 25 advanced filters per subscription, 5 values per filter, 512 char max.
+
+---
+
+## Retry Policy
+
+| Setting | Default | Range |
+|---------|---------|-------|
+| Max delivery attempts | 30 | 1-30 |
+| Event TTL | 1440 min (24h) | 1-1440 min |
+
+**Non-retryable:** 400, 403, 413 | **Retryable:** 429, 5xx
+
+---
+
+## Webhook Validation
+
+1. Event Grid sends `SubscriptionValidationEvent` with `validationCode` and `validationUrl`
+2. **Sync:** Return `{ "validationResponse": "<code>" }`
+3. **Async:** GET the `validationUrl` within 5 minutes
+4. Azure Functions with EventGridTrigger handle this automatically
+
+---
+
+## Authentication Headers
+
+| Method | Header | Value |
+|--------|--------|-------|
+| Access Key | `aeg-sas-key` | Raw key value |
+| SAS Token | `aeg-sas-token` | `r={resource}&e={expiry}&s={signature}` |
+| Entra ID | `Authorization` | `Bearer <token>` (role: EventGrid Data Sender) |
+
+---
+
+## SDK Classes (Azure.Messaging.EventGrid)
+
+| Class | Purpose |
+|-------|---------|
+| `EventGridPublisherClient` | Publish events to a topic |
+| `EventGridEvent` | Represents an EventGridEvent schema event |
+| `CloudEvent` | Represents a CloudEvents v1.0 schema event |
+
+---
+
+## Exam Gotchas
+
+1. **Dead-lettering is NOT automatic.** Must configure Blob Storage container on subscription.
+2. **CloudEvents uses `source` (not `topic`) and `type` (not `eventType`).**
+3. **Max event size is 1 MB**, individual EventGridEvent limited to 64 KB.
+4. **400, 403, 413 are non-retryable.** Events are immediately dead-lettered or dropped.
+5. **System topics are created implicitly** when you create a subscription to an Azure resource.
+6. **Event Grid delivers as HTTP POST.** Handler must return 200-level within 60 seconds.
