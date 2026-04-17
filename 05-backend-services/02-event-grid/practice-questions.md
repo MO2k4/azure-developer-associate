@@ -137,3 +137,63 @@ D. 400, 404, 500
 
 **A.** 400, 403, and 413 are non-retryable. 429 and 5xx are retried with exponential backoff.
 </details>
+
+---
+
+## Question (CE-1) --- CloudEvents Required Fields
+
+You are publishing events to an Event Grid custom topic configured with CloudEvents v1.0 input schema. Which attribute is required in every CloudEvents message?
+
+- A) datacontenttype
+- B) subject
+- C) source
+- D) time
+
+<details>
+<summary>Answer</summary>
+
+**C) source**
+
+The four required CloudEvents attributes are: `specversion`, `id`, `source`, and `type`. All other attributes (`datacontenttype`, `subject`, `time`, `dataschema`) are optional. The `source` attribute identifies the context in which the event happened.
+
+</details>
+
+---
+
+## Question (CE-2) --- Schema Mapping
+
+A publisher sends events in CloudEvents format. A subscriber needs events in EventGridEvent format. How should you configure this?
+
+- A) Configure the custom topic to output EventGridEvent schema
+- B) Configure the event subscription to use EventGridEvent output schema
+- C) Create a separate topic with EventGridEvent input schema
+- D) Schema mapping is not supported between CloudEvents and EventGridEvent
+
+<details>
+<summary>Answer</summary>
+
+**B) Configure the event subscription to use EventGridEvent output schema**
+
+Output schema is configured per subscription, not per topic. Event Grid automatically maps between CloudEvents and EventGridEvent schemas. This allows a single topic to serve subscribers expecting different formats. The input schema is set at topic creation; the output schema is set per subscription.
+
+</details>
+
+---
+
+## Question (CE-3) --- Event Domains
+
+You need to route events for 50,000 tenants, each with independent subscribers. What is the most efficient Event Grid construct?
+
+- A) Create 50,000 custom topics
+- B) Use a single event domain with up to 100,000 domain topics
+- C) Use a single custom topic with 50,000 event subscriptions
+- D) Use Event Hubs partitions for tenant isolation
+
+<details>
+<summary>Answer</summary>
+
+**B) Use a single event domain with up to 100,000 domain topics**
+
+Event domains are designed for multi-tenant scenarios. A single domain can contain up to 100,000 topics, each with their own subscriptions. This provides a single management endpoint while maintaining per-tenant isolation. Creating 50,000 individual custom topics would be a management burden. A single topic with 50,000 subscriptions would not provide per-tenant filtering.
+
+</details>
