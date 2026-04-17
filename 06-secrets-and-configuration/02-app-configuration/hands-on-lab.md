@@ -74,8 +74,191 @@ az appconfig kv set --name $APPCONFIG_NAME --key "App:Settings:Sentinel" --value
 # Wait 10 seconds, then refresh the browser
 ```
 
+---
+
+## Lab: Feature Flags with Targeting Filter
+
+### Objective
+
+Create feature flags with targeting filters in Azure App Configuration, implement the targeting context in an ASP.NET Core application, and observe different users seeing different features.
+
+### Step 1: Create App Configuration and Feature Flags
+
+```bash
+RESOURCE_GROUP="rg-ai200-featureflags-lab"
+LOCATION="eastus"
+APPCONFIG_NAME="appconfig-ff-$(openssl rand -hex 4)"
+
+az group create --name $RESOURCE_GROUP --location $LOCATION
+
+az appconfig create \
+    --name $APPCONFIG_NAME \
+    --resource-group $RESOURCE_GROUP \
+    --location $LOCATION \
+    --sku Standard
+
+# Create a simple on/off feature flag
+az appconfig feature set --name $APPCONFIG_NAME --feature "DarkMode" --yes
+az appconfig feature enable --name $APPCONFIG_NAME --feature "DarkMode" --yes
+
+# Create a feature flag with targeting filter
+az appconfig feature set --name $APPCONFIG_NAME --feature "NewDashboard" --yes
+az appconfig feature enable --name $APPCONFIG_NAME --feature "NewDashboard" --yes
+az appconfig feature filter add --name $APPCONFIG_NAME --feature "NewDashboard" \
+    --filter-name "Microsoft.Targeting" \
+    --filter-parameters \
+        Audience='{"Users":["admin@contoso.com"],"Groups":[{"Name":"BetaTesters","RolloutPercentage":100}],"DefaultRolloutPercentage":0}'
+
+# Create a feature flag with time window filter
+az appconfig feature set --name $APPCONFIG_NAME --feature "HolidayBanner" --yes
+az appconfig feature enable --name $APPCONFIG_NAME --feature "HolidayBanner" --yes
+az appconfig feature filter add --name $APPCONFIG_NAME --feature "HolidayBanner" \
+    --filter-name "Microsoft.TimeWindow" \
+    --filter-parameters Start="2026-01-01T00:00:00Z" End="2099-12-31T23:59:59Z"
+
+APPCONFIG_CONN=$(az appconfig credential list \
+    --name $APPCONFIG_NAME \
+    --resource-group $RESOURCE_GROUP \
+    --query "[?name=='Primary Read Only'].connectionString" -o tsv)
+
+echo "App Config: $APPCONFIG_NAME"
+echo "Connection String: $APPCONFIG_CONN"
+```
+
+### Step 2: Create ASP.NET Core Application
+
+```bash
+mkdir featureflags-lab && cd featureflags-lab
+dotnet new web
+dotnet add package Microsoft.Azure.AppConfiguration.AspNetCore
+dotnet add package Microsoft.FeatureManagement.AspNetCore
+```
+
+Replace `Program.cs`:
+
+```csharp
+using Microsoft.FeatureManagement;
+using Microsoft.FeatureManagement.FeatureFilters;
+
+var builder = WebApplication.CreateBuilder(args);
+
+string connectionString = Environment.GetEnvironmentVariable("APPCONFIG_CONNECTION_STRING")
+    ?? throw new InvalidOperationException("APPCONFIG_CONNECTION_STRING not set.");
+
+builder.Configuration.AddAzureAppConfiguration(options =>
+{
+    options.Connect(connectionString)
+           .UseFeatureFlags(ff =>
+           {
+               ff.CacheExpirationInterval = TimeSpan.FromSeconds(10);
+           });
+});
+
+builder.Services.AddAzureAppConfiguration();
+builder.Services.AddHttpContextAccessor();
+builder.Services.AddSingleton<ITargetingContextAccessor, SimpleTargetingContextAccessor>();
+builder.Services.AddFeatureManagement()
+    .WithTargeting();
+
+var app = builder.Build();
+
+app.UseAzureAppConfiguration();
+
+// Simulate different users via query string: ?user=alice&group=BetaTesters
+app.MapGet("/", async (IFeatureManager featureManager, HttpContext context) =>
+{
+    var user = context.Request.Query["user"].FirstOrDefault() ?? "anonymous";
+    var group = context.Request.Query["group"].FirstOrDefault() ?? "None";
+
+    var darkMode = await featureManager.IsEnabledAsync("DarkMode");
+    var newDashboard = await featureManager.IsEnabledAsync("NewDashboard");
+    var holidayBanner = await featureManager.IsEnabledAsync("HolidayBanner");
+
+    return Results.Ok(new
+    {
+        User = user,
+        Group = group,
+        Features = new
+        {
+            DarkMode = darkMode,
+            NewDashboard = newDashboard,
+            HolidayBanner = holidayBanner
+        }
+    });
+});
+
+app.Run();
+
+// Simple targeting context that reads user/group from query string
+public class SimpleTargetingContextAccessor : ITargetingContextAccessor
+{
+    private readonly IHttpContextAccessor _httpContextAccessor;
+
+    public SimpleTargetingContextAccessor(IHttpContextAccessor httpContextAccessor)
+    {
+        _httpContextAccessor = httpContextAccessor;
+    }
+
+    public ValueTask<TargetingContext> GetContextAsync()
+    {
+        var context = _httpContextAccessor.HttpContext;
+        var userId = context?.Request.Query["user"].FirstOrDefault() ?? "anonymous";
+        var group = context?.Request.Query["group"].FirstOrDefault();
+
+        return new ValueTask<TargetingContext>(new TargetingContext
+        {
+            UserId = userId,
+            Groups = group != null ? new[] { group } : Array.Empty<string>()
+        });
+    }
+}
+```
+
+### Step 3: Test
+
+```bash
+export APPCONFIG_CONNECTION_STRING="<your-connection-string>"
+dotnet run
+```
+
+In another terminal:
+
+```bash
+# Anonymous user -- should see DarkMode and HolidayBanner, but NOT NewDashboard
+curl "http://localhost:5000/?user=anonymous"
+
+# Admin user -- should see all features including NewDashboard
+curl "http://localhost:5000/?user=admin@contoso.com"
+
+# Beta tester -- should see NewDashboard via group targeting
+curl "http://localhost:5000/?user=testuser&group=BetaTesters"
+
+# Regular user -- should NOT see NewDashboard (DefaultRolloutPercentage is 0)
+curl "http://localhost:5000/?user=regularuser"
+```
+
+### Expected Results
+
+| User | DarkMode | NewDashboard | HolidayBanner |
+|------|----------|--------------|---------------|
+| anonymous | true | false | true |
+| admin@contoso.com | true | true | true |
+| testuser (BetaTesters) | true | true | true |
+| regularuser | true | false | true |
+
+### Key Takeaways
+
+1. **Targeting filter** enables per-user and per-group feature rollout with percentage control
+2. **`ITargetingContextAccessor`** provides user identity to the feature management library
+3. **Targeting is sticky** -- the same user always gets the same result for a given percentage
+4. **Multiple filters** on a single feature flag are evaluated with OR logic
+5. **`UseAzureAppConfiguration()` middleware** is required for feature flag cache refresh
+
+---
+
 ### Cleanup
 
 ```bash
-az group delete --name $RESOURCE_GROUP --yes --no-wait
+az group delete --name rg-ai200-appconfig-lab --yes --no-wait
+az group delete --name rg-ai200-featureflags-lab --yes --no-wait
 ```

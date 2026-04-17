@@ -142,7 +142,7 @@ Console.WriteLine($"Key created: {rsaKey.Name}, Type: {rsaKey.KeyType}\n");
 Console.WriteLine("Encrypting data...");
 var cryptoClient = new CryptographyClient(rsaKey.Id, credential);
 
-byte[] plaintext = Encoding.UTF8.GetBytes("Hello from AZ-204 lab!");
+byte[] plaintext = Encoding.UTF8.GetBytes("Hello from AI-200 lab!");
 var encryptResult = await cryptoClient.EncryptAsync(EncryptionAlgorithm.RsaOaep256, plaintext);
 Console.WriteLine($"Encrypted: {Convert.ToBase64String(encryptResult.Ciphertext)}");
 
@@ -618,6 +618,205 @@ az appconfig feature disable --name $APPCONFIG_NAME --feature Beta --yes
 
 ---
 
+## Lab 4: Configure Secret Rotation with Event Grid
+
+### Objective
+
+Configure a Key Vault secret with an expiry, create an Event Grid subscription for near-expiry events, and implement an Azure Function that rotates the secret.
+
+### Step 1: Create Resources
+
+```bash
+RESOURCE_GROUP="rg-ai200-rotation-lab"
+LOCATION="eastus"
+KEYVAULT_NAME="kv-rotation-$(openssl rand -hex 4)"
+FUNC_APP_NAME="func-rotation-$(openssl rand -hex 4)"
+STORAGE_ACCOUNT="strotation$(openssl rand -hex 4)"
+
+# Create resource group
+az group create --name $RESOURCE_GROUP --location $LOCATION
+
+# Create Key Vault with RBAC
+az keyvault create \
+    --name $KEYVAULT_NAME \
+    --resource-group $RESOURCE_GROUP \
+    --location $LOCATION \
+    --enable-rbac-authorization true
+
+# Assign yourself Key Vault Administrator
+USER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)
+KV_ID=$(az keyvault show --name $KEYVAULT_NAME --query id -o tsv)
+
+az role assignment create \
+    --role "Key Vault Administrator" \
+    --assignee $USER_OBJECT_ID \
+    --scope $KV_ID
+
+sleep 30
+
+# Create a secret with a short expiry (for testing)
+EXPIRY_DATE=$(date -u -d "+2 hours" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -v+2H +%Y-%m-%dT%H:%M:%SZ)
+
+az keyvault secret set \
+    --vault-name $KEYVAULT_NAME \
+    --name "DatabasePassword" \
+    --value "OriginalPassword123!" \
+    --expires "$EXPIRY_DATE"
+
+echo "Key Vault: $KEYVAULT_NAME"
+```
+
+### Step 2: Create the Rotation Function
+
+```bash
+# Create storage account for Function App
+az storage account create \
+    --name $STORAGE_ACCOUNT \
+    --resource-group $RESOURCE_GROUP \
+    --location $LOCATION \
+    --sku Standard_LRS
+
+# Create Function App
+az functionapp create \
+    --name $FUNC_APP_NAME \
+    --resource-group $RESOURCE_GROUP \
+    --storage-account $STORAGE_ACCOUNT \
+    --consumption-plan-location $LOCATION \
+    --runtime dotnet-isolated \
+    --functions-version 4
+
+# Enable system-assigned managed identity
+az functionapp identity assign \
+    --name $FUNC_APP_NAME \
+    --resource-group $RESOURCE_GROUP
+
+FUNC_PRINCIPAL_ID=$(az functionapp identity show \
+    --name $FUNC_APP_NAME \
+    --resource-group $RESOURCE_GROUP \
+    --query principalId -o tsv)
+
+# Grant the Function App access to Key Vault secrets
+az role assignment create \
+    --role "Key Vault Secrets Officer" \
+    --assignee $FUNC_PRINCIPAL_ID \
+    --scope $KV_ID
+
+# Set Key Vault URI as app setting
+az functionapp config appsettings set \
+    --name $FUNC_APP_NAME \
+    --resource-group $RESOURCE_GROUP \
+    --settings "KeyVaultUri=https://$KEYVAULT_NAME.vault.azure.net/"
+```
+
+### Step 3: Write the Function Code
+
+Create a new .NET isolated Function project locally:
+
+```bash
+mkdir rotation-function && cd rotation-function
+func init --worker-runtime dotnet-isolated --target-framework net8.0
+func new --name RotateSecret --template "EventGridTrigger"
+dotnet add package Azure.Security.KeyVault.Secrets
+dotnet add package Azure.Identity
+```
+
+Replace `RotateSecret.cs`:
+
+```csharp
+using Azure.Identity;
+using Azure.Messaging.EventGrid;
+using Azure.Security.KeyVault.Secrets;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
+
+namespace RotationFunction;
+
+public class RotateSecret
+{
+    private readonly ILogger<RotateSecret> _logger;
+
+    public RotateSecret(ILogger<RotateSecret> logger)
+    {
+        _logger = logger;
+    }
+
+    [Function(nameof(RotateSecret))]
+    public async Task Run(
+        [EventGridTrigger] EventGridEvent eventGridEvent)
+    {
+        _logger.LogInformation("Event type: {Type}, Subject: {Subject}",
+            eventGridEvent.EventType, eventGridEvent.Subject);
+
+        // Extract secret name from the subject
+        // Subject format: /secrets/DatabasePassword
+        var secretName = eventGridEvent.Subject.Split('/').Last();
+
+        var vaultUri = Environment.GetEnvironmentVariable("KeyVaultUri")
+            ?? throw new InvalidOperationException("KeyVaultUri not configured");
+
+        var client = new SecretClient(new Uri(vaultUri), new DefaultAzureCredential());
+
+        // Generate a new secret value (in production, this would update the target service)
+        var newPassword = $"Rotated-{Guid.NewGuid():N}";
+
+        // Store the new secret version in Key Vault
+        await client.SetSecretAsync(secretName, newPassword);
+
+        _logger.LogInformation("Secret '{SecretName}' rotated successfully", secretName);
+    }
+}
+```
+
+### Step 4: Deploy and Subscribe to Events
+
+```bash
+# Deploy the function
+func azure functionapp publish $FUNC_APP_NAME
+
+# Get the function endpoint
+FUNC_ENDPOINT=$(az functionapp function show \
+    --name $FUNC_APP_NAME \
+    --resource-group $RESOURCE_GROUP \
+    --function-name RotateSecret \
+    --query invokeUrlTemplate -o tsv)
+
+# Create Event Grid subscription for near-expiry events
+az eventgrid event-subscription create \
+    --name secret-rotation-sub \
+    --source-resource-id $KV_ID \
+    --endpoint "$FUNC_ENDPOINT" \
+    --endpoint-type azurefunction \
+    --included-event-types \
+        Microsoft.KeyVault.SecretNearExpiry \
+        Microsoft.KeyVault.SecretExpired
+```
+
+### Step 5: Verify
+
+```bash
+# Check current secret value
+az keyvault secret show --vault-name $KEYVAULT_NAME --name DatabasePassword --query value -o tsv
+
+# List secret versions (should show original version)
+az keyvault secret list-versions --vault-name $KEYVAULT_NAME --name DatabasePassword \
+    --query "[].{version:id, created:attributes.created}" -o table
+
+# After the near-expiry event fires (or for testing, manually invoke the function),
+# check for a new version:
+az keyvault secret list-versions --vault-name $KEYVAULT_NAME --name DatabasePassword \
+    --query "[].{version:id, created:attributes.created}" -o table
+```
+
+### Key Takeaways
+
+1. Key Vault publishes lifecycle events (near-expiry, expired, new version) to Event Grid
+2. Azure Functions can subscribe to these events to implement custom rotation logic
+3. The rotation function needs **Key Vault Secrets Officer** role (not just User) because it writes new secret versions
+4. Applications should reference secrets without a version to automatically pick up rotated values
+5. Combine rotation with cache invalidation for immediate uptake of new secrets
+
+---
+
 ## Cleanup
 
 Remove all resources created during the labs:
@@ -631,12 +830,15 @@ az group delete --name rg-az204-mi-lab --yes --no-wait
 
 # Lab 3
 az group delete --name rg-az204-appconfig-lab --yes --no-wait
+
+# Lab 4
+az group delete --name rg-ai200-rotation-lab --yes --no-wait
 ```
 
 Remove local project directories:
 
 ```bash
-rm -rf keyvault-lab mi-web-lab appconfig-lab
+rm -rf keyvault-lab mi-web-lab appconfig-lab rotation-function
 ```
 
 ---

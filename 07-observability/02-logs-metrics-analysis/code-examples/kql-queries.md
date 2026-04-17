@@ -392,7 +392,7 @@ dependencies
 
 ---
 
-## Quick Reference: Key KQL Operators for AZ-204
+## Quick Reference: Key KQL Operators for AI-200
 
 | Operator | Purpose | Example |
 |----------|---------|---------|

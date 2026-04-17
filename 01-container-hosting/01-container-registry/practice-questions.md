@@ -40,67 +40,7 @@ ACR Tasks support automatic triggering when a base image is updated. This is a c
 
 ---
 
-## Question 3 - ACI Restart Policy
-
-You deploy a container to Azure Container Instances that processes messages from a queue. If the container crashes, it should restart. If it completes successfully, it should not restart. Which restart policy should you use?
-
-- A) Always
-- B) Never
-- C) OnFailure
-- D) OnSuccess
-
-<details>
-<summary>Answer</summary>
-
-**C) OnFailure**
-
-The `OnFailure` restart policy restarts the container only when it exits with a non-zero exit code (failure). If the container exits with exit code 0 (success), it will not restart. `Always` would restart regardless of exit code. `Never` would never restart. `OnSuccess` does not exist as a restart policy.
-
-</details>
-
----
-
-## Question 4 - ACI Volume Types
-
-You have a multi-container group in Azure Container Instances. Two containers need to share temporary data during execution. The data does not need to persist after the container group is deleted. Which volume type should you use?
-
-- A) Azure Files
-- B) emptyDir
-- C) secret
-- D) gitRepo
-
-<details>
-<summary>Answer</summary>
-
-**B) emptyDir**
-
-An `emptyDir` volume is a temporary directory that is created when a container group starts and is shared among all containers in the group. It is ideal for sharing temporary data between sidecar containers. The data is lost when the container group is removed. Azure Files would work but is unnecessary overhead for temporary data. `secret` volumes are for mounting secrets. `gitRepo` clones a Git repository.
-
-</details>
-
----
-
-## Question 5 - ACI Container Groups
-
-You need to deploy a multi-container group to Azure Container Instances that includes a web application and a logging sidecar. Which operating system can you use?
-
-- A) Linux only
-- B) Windows only
-- C) Both Linux and Windows
-- D) Neither -- ACI does not support multi-container groups
-
-<details>
-<summary>Answer</summary>
-
-**A) Linux only**
-
-Multi-container groups in ACI are only supported on Linux. Windows container instances support only single-container deployments. This is a frequently tested fact on the AZ-204 exam.
-
-</details>
-
----
-
-## Question 6 - Container Apps Scaling
+## Question 3 - Container Apps Scaling
 
 You have an Azure Container App that processes messages from an Azure Service Bus queue. During off-peak hours, there are no messages in the queue. You want to minimize costs. What should you configure?
 
@@ -120,7 +60,7 @@ To minimize costs, set `minReplicas` to 0 so the app scales to zero when there a
 
 ---
 
-## Question 7 - Container Apps Revision Modes
+## Question 4 - Container Apps Revision Modes
 
 You are deploying a new version of your container app and want to gradually shift traffic from the old version to the new version. Which revision mode should you use?
 
@@ -140,7 +80,7 @@ Multiple revision mode allows you to have multiple active revisions simultaneous
 
 ---
 
-## Question 8 - Container Apps Secrets
+## Question 5 - Container Apps Secrets
 
 You update a secret value in your Azure Container App. What happens to the running revisions?
 
@@ -160,7 +100,7 @@ Secrets are application-scope changes and do NOT create new revisions. Existing 
 
 ---
 
-## Question 9 - ACR Authentication
+## Question 6 - ACR Authentication
 
 You need to configure a CI/CD pipeline in Azure DevOps to push images to Azure Container Registry. The pipeline runs on a self-hosted agent that is not an Azure resource. Which authentication method should you use?
 
@@ -180,27 +120,7 @@ Service principals are the recommended authentication method for unattended scen
 
 ---
 
-## Question 10 - ACI Deployment Format
-
-You need to deploy a container group to Azure Container Instances that includes two containers, environment variables, volume mounts, and resource requests. You want to use the simplest deployment method. What should you use?
-
-- A) Azure CLI with inline parameters
-- B) YAML file
-- C) ARM template
-- D) Azure portal
-
-<details>
-<summary>Answer</summary>
-
-**B) YAML file**
-
-YAML is the recommended and simplest format for deploying container groups to ACI, especially for multi-container deployments with complex configurations. While ARM templates work, they are more verbose. Azure CLI inline parameters become unwieldy for complex configurations. The Azure portal has limited support for advanced container group configurations.
-
-</details>
-
----
-
-## Question 11 - Container Apps Ingress
+## Question 7 - Container Apps Ingress
 
 You create an Azure Container App that should only be accessible by other container apps within the same environment. How should you configure ingress?
 
@@ -220,7 +140,7 @@ Internal ingress makes the container app accessible only from within the Contain
 
 ---
 
-## Question 12 - Container Apps Dapr
+## Question 8 - Container Apps Dapr
 
 Your microservices application running on Azure Container Apps needs service-to-service communication with automatic mTLS encryption and service discovery. Which feature should you enable?
 
@@ -240,7 +160,7 @@ Dapr (Distributed Application Runtime) provides service invocation with built-in
 
 ---
 
-## Question 13 - Scenario: Choosing the Right Service
+## Question 9 - Scenario: Choosing the Right Service
 
 A company needs to run a containerized web API that experiences variable traffic throughout the day. During peak hours, the API handles 1000 requests per second. During off-hours (midnight to 6 AM), there is zero traffic. The company wants to minimize costs and does not need direct Kubernetes API access. Which service should they use?
 
@@ -260,7 +180,7 @@ Container Apps is ideal because it supports HTTP-based auto-scaling and can scal
 
 ---
 
-## Question 14 - ACR Image Building
+## Question 10 - ACR Image Building
 
 You need to build a container image from source code stored in a GitHub repository. The build must run in the cloud, and you do not have Docker installed locally. Which command should you use?
 
@@ -275,25 +195,5 @@ You need to build a container image from source code stored in a GitHub reposito
 **B) `az acr build --registry myregistry --image myapp:v1 https://github.com/myorg/myrepo.git`**
 
 `az acr build` performs a cloud-based build using ACR Tasks. It can accept a remote context (GitHub URL) and does not require a local Docker installation. `docker build` requires Docker locally. `az container create` creates an ACI instance but does not build images. `az containerapp up` creates a Container App but the question asks specifically about building an image.
-
-</details>
-
----
-
-## Question 15 - ACI Persistent Storage
-
-You run a container in Azure Container Instances that generates report files. These files must be available even after the container is stopped and restarted. Which volume type should you use?
-
-- A) emptyDir
-- B) Azure Files
-- C) secret
-- D) gitRepo
-
-<details>
-<summary>Answer</summary>
-
-**B) Azure Files**
-
-Azure Files is the only ACI volume type that persists data beyond the container lifecycle. The Azure Files share exists independently of the container, so data remains available after the container stops, restarts, or is deleted. `emptyDir` is temporary and lost when the container group is removed. `secret` volumes are for mounting sensitive values, not for persisting files. `gitRepo` is read-only and clones a repository at startup.
 
 </details>

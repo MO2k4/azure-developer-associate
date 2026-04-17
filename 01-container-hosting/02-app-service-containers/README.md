@@ -22,7 +22,7 @@ App Service container deployment is the easiest way to host a containerized AI m
 
 | File | Description |
 |------|-------------|
-| [notes.md](notes.md) | App Service notes (full AZ-204 scope -- to be narrowed to containers in Chunk 2) |
+| [notes.md](notes.md) | App Service container deployment notes |
 | [code-examples/](code-examples/) | Configuration and deployment examples |
 | [practice-questions.md](practice-questions.md) | Practice questions |
 | [hands-on-lab.md](hands-on-lab.md) | Lab exercises |

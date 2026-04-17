@@ -456,3 +456,88 @@ az appconfig kv set --name <config> --key <key> --value <value> --label <label>
 az appconfig feature set --name <config> --feature <flag>
 az appconfig feature enable --name <config> --feature <flag>
 ```
+
+---
+
+## 8. Secret Caching Strategies
+
+Retrieving secrets from Key Vault on every request adds latency and can hit throttling limits (Key Vault enforces rate limits per vault). Implement caching to reduce calls.
+
+### Key Vault Throttling Limits
+
+| Operation | Limit (per 10 seconds) |
+|-----------|----------------------|
+| GET secrets/keys | 2,000 transactions |
+| PUT/PATCH/DELETE | 500 transactions |
+
+When throttled, Key Vault returns HTTP 429 (Too Many Requests) with a `Retry-After` header.
+
+### Cache Locally, Refresh Periodically
+
+The recommended pattern is to cache secret values in memory and refresh them on a schedule:
+
+```csharp
+public class CachedSecretProvider
+{
+    private readonly SecretClient _secretClient;
+    private readonly IMemoryCache _cache;
+    private readonly TimeSpan _cacheExpiration = TimeSpan.FromMinutes(15);
+
+    public CachedSecretProvider(SecretClient secretClient, IMemoryCache cache)
+    {
+        _secretClient = secretClient;
+        _cache = cache;
+    }
+
+    public async Task<string> GetSecretAsync(string secretName)
+    {
+        return await _cache.GetOrCreateAsync(
+            $"kv-secret-{secretName}",
+            async entry =>
+            {
+                entry.AbsoluteExpirationRelativeToNow = _cacheExpiration;
+                var secret = await _secretClient.GetSecretAsync(secretName);
+                return secret.Value.Value;
+            }) ?? throw new InvalidOperationException($"Secret '{secretName}' not found");
+    }
+}
+```
+
+### Registration in DI
+
+```csharp
+// In Program.cs
+builder.Services.AddMemoryCache();
+builder.Services.AddSingleton(new SecretClient(
+    new Uri("https://myvault.vault.azure.net/"),
+    new DefaultAzureCredential()));
+builder.Services.AddSingleton<CachedSecretProvider>();
+```
+
+### Caching Best Practices
+
+| Practice | Rationale |
+|----------|-----------|
+| Cache for 5-15 minutes | Balances freshness with performance |
+| Use `IMemoryCache` for single-instance apps | Simple, built-in, no external dependency |
+| Use `IDistributedCache` for multi-instance apps | Shared cache across scaled-out instances |
+| Handle `RequestFailedException` with retry | Key Vault may throttle under load |
+| Never cache secrets in logs or telemetry | Secrets in logs are a security vulnerability |
+| Invalidate cache on `SecretNewVersionCreated` event | Ensures cache reflects rotated secrets promptly |
+
+### Event-Driven Cache Invalidation
+
+For immediate uptake of rotated secrets, subscribe to `SecretNewVersionCreated` events and invalidate the cache entry:
+
+```csharp
+[Function("InvalidateSecretCache")]
+public void Run(
+    [EventGridTrigger] EventGridEvent eventGridEvent)
+{
+    var secretName = eventGridEvent.Subject;
+    _cache.Remove($"kv-secret-{secretName}");
+    _logger.LogInformation("Cache invalidated for secret: {SecretName}", secretName);
+}
+```
+
+> **AI-200 Exam Tip:** Know the caching pattern -- cache secrets locally with `IMemoryCache`, set a reasonable TTL (5-15 minutes), and use Event Grid events to invalidate the cache when secrets rotate.

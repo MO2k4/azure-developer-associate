@@ -4,7 +4,7 @@
 
 ## Overview
 
-This module covers developing solutions that use Azure messaging services to enable reliable, asynchronous communication between application components. The two primary messaging services tested on the AZ-204 exam are **Azure Service Bus** and **Azure Queue Storage**.
+This module covers developing solutions that use Azure messaging services to enable reliable, asynchronous communication between application components. The two primary messaging services tested on the AI-200 exam are **Azure Service Bus** and **Azure Queue Storage**.
 
 Message-based architectures decouple producers from consumers, enabling applications to scale independently, handle load spikes gracefully, and recover from transient failures without data loss.
 
@@ -25,7 +25,7 @@ After completing this module, you should be able to:
 
 ## Exam Relevance
 
-This topic typically appears in 2-4 questions on the AZ-204 exam. Common question patterns include:
+This topic typically appears in 2-4 questions on the AI-200 exam. Common question patterns include:
 
 - Choosing between Service Bus and Queue Storage for a given scenario
 - Configuring Service Bus features (sessions, dead-lettering, duplicate detection)

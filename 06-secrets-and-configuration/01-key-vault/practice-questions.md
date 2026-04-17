@@ -320,3 +320,83 @@ D. AlwaysOnFilter
 The Targeting filter allows you to enable features for specific users, groups (with rollout percentages), and a default rollout percentage. You can configure it to target the "BetaTesters" group with a 50% rollout. TimeWindowFilter (A) is for time-based activation. PercentageFilter (C) applies to all users equally without group targeting. AlwaysOnFilter (D) enables the feature for everyone.
 
 </details>
+
+---
+
+## Question 16
+
+Your application retrieves a secret from Azure Key Vault on every incoming HTTP request. During a load test with 500 concurrent requests, your application starts receiving HTTP 429 responses from Key Vault. What should you do to resolve this issue?
+
+A. Upgrade the Key Vault to the Premium tier
+B. Cache the secret value using `IMemoryCache` with a time-based expiration and refresh periodically
+C. Create multiple Key Vaults and distribute requests across them
+D. Increase the Key Vault throughput capacity in the Azure portal
+
+<details>
+<summary>Answer</summary>
+
+**B. Cache the secret value using `IMemoryCache` with a time-based expiration and refresh periodically**
+
+Key Vault enforces rate limits (2,000 GET transactions per 10 seconds per vault). The correct solution is to cache secret values locally and refresh them periodically (e.g., every 5-15 minutes). HTTP 429 indicates throttling. There is no "throughput capacity" setting to increase (D). While distributing across vaults (C) would technically work, it adds unnecessary complexity. The Premium tier (A) does not change rate limits.
+
+</details>
+
+---
+
+## Question 17
+
+You need to implement automatic secret rotation for a database connection string stored in Azure Key Vault. When the secret is within 30 days of expiry, a new password should be generated and stored in Key Vault. Which combination of services should you use?
+
+A. Azure Key Vault rotation policy + Azure Automation runbook
+B. Azure Key Vault Near Expiry event + Azure Event Grid + Azure Function
+C. Azure Key Vault + Azure Policy + Azure Monitor alert
+D. Azure Key Vault + Azure Logic App scheduled trigger
+
+<details>
+<summary>Answer</summary>
+
+**B. Azure Key Vault Near Expiry event + Azure Event Grid + Azure Function**
+
+The standard rotation pattern is: Key Vault fires a `SecretNearExpiry` event to Event Grid, which triggers an Azure Function. The Function generates a new database password, updates the database, and stores the new password in Key Vault. Azure Automation (A) could work but is not the recommended pattern. Azure Policy (C) is for governance, not rotation. A scheduled Logic App (D) does not react to the near-expiry event and would run regardless of whether rotation is needed.
+
+</details>
+
+---
+
+## Question 18
+
+You configure a key rotation policy on an Azure Key Vault key with a rotation interval of 90 days. Your application references the key using the URI `https://myvault.vault.azure.net/keys/mykey/abc123def456`. After the key rotates, the application stops working. What is the cause?
+
+A. The key rotation policy deleted the old key version
+B. The application is pinned to a specific key version and does not automatically use the new version
+C. The key rotation changed the key type from RSA to EC
+D. The application's managed identity lost access after rotation
+
+<details>
+<summary>Answer</summary>
+
+**B. The application is pinned to a specific key version and does not automatically use the new version**
+
+The URI includes a specific version identifier (`abc123def456`). When Key Vault rotates the key, it creates a new version, but the application continues to reference the old version. To automatically use the latest version, reference the key without a version: `https://myvault.vault.azure.net/keys/mykey`. Key rotation creates a new version but does not delete old versions (A). Rotation does not change the key type (C) or affect RBAC assignments (D).
+
+</details>
+
+---
+
+## Question 19
+
+Your application caches Key Vault secrets using `IMemoryCache` with a 15-minute expiration. A security incident requires an immediate secret rotation. After rotating the secret in Key Vault, you need the application to pick up the new value within seconds, not minutes. What should you implement?
+
+A. Reduce the cache expiration to 5 seconds
+B. Subscribe to the `SecretNewVersionCreated` Event Grid event and invalidate the cache entry
+C. Restart the application after every secret rotation
+D. Disable caching entirely and read from Key Vault on every request
+
+<details>
+<summary>Answer</summary>
+
+**B. Subscribe to the `SecretNewVersionCreated` Event Grid event and invalidate the cache entry**
+
+The event-driven cache invalidation pattern provides near-instant cache refresh when secrets change, without sacrificing the performance benefits of caching during normal operation. Reducing cache TTL to 5 seconds (A) defeats the purpose of caching and would increase Key Vault calls significantly. Restarting the application (C) causes downtime. Disabling caching (D) risks throttling under load.
+
+</details>

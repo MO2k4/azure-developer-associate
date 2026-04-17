@@ -4,7 +4,7 @@
 
 ### Exam Weight and Relevance
 
-Azure Functions is a core topic within the AZ-204 exam. Questions frequently cover hosting plans, triggers and bindings, Durable Functions patterns, and the differences between in-process and isolated worker models. Expect 4-6 questions directly related to Azure Functions concepts.
+Azure Functions is a core topic within the AI-200 exam. Questions frequently cover hosting plans, triggers and bindings, Durable Functions patterns, and the differences between in-process and isolated worker models. Expect 4-6 questions directly related to Azure Functions concepts.
 
 ---
 

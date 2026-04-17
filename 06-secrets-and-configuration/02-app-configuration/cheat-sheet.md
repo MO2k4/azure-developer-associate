@@ -65,6 +65,91 @@ await _featureManager.IsEnabledAsync("FeatureName");
 
 ---
 
+## Feature Flag CLI Commands
+
+```bash
+# Create a feature flag
+az appconfig feature set --name <cfg> --feature <flag> --yes
+
+# Enable/disable a feature flag
+az appconfig feature enable --name <cfg> --feature <flag> --yes
+az appconfig feature disable --name <cfg> --feature <flag> --yes
+
+# Show feature flag details
+az appconfig feature show --name <cfg> --feature <flag>
+
+# List all feature flags
+az appconfig feature list --name <cfg>
+
+# Delete a feature flag
+az appconfig feature delete --name <cfg> --feature <flag> --yes
+
+# Add a filter to a feature flag
+az appconfig feature filter add --name <cfg> --feature <flag> \
+    --filter-name "Microsoft.Targeting" \
+    --filter-parameters Audience='{"DefaultRolloutPercentage":25}'
+
+# List filters on a feature flag
+az appconfig feature filter list --name <cfg> --feature <flag>
+```
+
+### Feature Flag Built-in Filters
+
+| Filter | Purpose | Key Parameters |
+|--------|---------|----------------|
+| `Microsoft.Targeting` | User/group/percentage rollout | `Users`, `Groups[].Name`, `Groups[].RolloutPercentage`, `DefaultRolloutPercentage` |
+| `Microsoft.TimeWindow` | Time-based activation | `Start`, `End` (ISO 8601) |
+| `Microsoft.Percentage` | Random percentage rollout | `Value` (0-100) |
+
+---
+
+## Label Patterns
+
+```bash
+# Set key-value with a label
+az appconfig kv set --name <cfg> --key <k> --value <v> --label Production --yes
+
+# Query by label
+az appconfig kv list --name <cfg> --label Production
+az appconfig kv list --name <cfg> --label "v2*"         # wildcard
+az appconfig kv list --name <cfg> --label "\0"           # null label only
+
+# Delete by label
+az appconfig kv delete --name <cfg> --key <k> --label Staging --yes
+```
+
+### Label Loading Order in .NET
+
+```csharp
+options.Select(KeyFilter.Any, LabelFilter.Null)        // 1. Load defaults (fallback)
+       .Select(KeyFilter.Any, "Production");            // 2. Override with env-specific
+// Later .Select() overrides earlier for matching keys
+```
+
+---
+
+## Snapshot Commands
+
+```bash
+# Create a snapshot
+az appconfig snapshot create --name <cfg> --snapshot-name <snap> \
+    --filters '{\"key\":\"App:*\",\"label\":\"Production\"}'
+
+# List snapshots
+az appconfig snapshot list --name <cfg>
+
+# Show snapshot details
+az appconfig snapshot show --name <cfg> --snapshot-name <snap>
+
+# Archive a snapshot
+az appconfig snapshot archive --name <cfg> --snapshot-name <snap>
+
+# Recover an archived snapshot
+az appconfig snapshot recover --name <cfg> --snapshot-name <snap>
+```
+
+---
+
 ## Exam Gotchas
 
 1. **Labels are case-sensitive.** `Production` and `production` are different labels.

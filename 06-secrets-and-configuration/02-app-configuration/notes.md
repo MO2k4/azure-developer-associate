@@ -149,3 +149,326 @@ az appconfig kv set --name <config> --key <key> --value <value> --label <label>
 az appconfig feature set --name <config> --feature <flag>
 az appconfig feature enable --name <config> --feature <flag>
 ```
+
+---
+
+## Feature Flags (Deep Dive)
+
+### Feature Management Library
+
+The `Microsoft.FeatureManagement` library provides a framework for managing feature flags in .NET applications. It integrates with Azure App Configuration but also works standalone with `appsettings.json`.
+
+**NuGet packages:**
+- `Microsoft.FeatureManagement` -- core library
+- `Microsoft.FeatureManagement.AspNetCore` -- ASP.NET Core integration (middleware, tag helpers, action filters)
+
+**Registration:**
+```csharp
+// Program.cs
+builder.Services.AddFeatureManagement();
+
+// Or with Azure App Configuration
+builder.Configuration.AddAzureAppConfiguration(options =>
+{
+    options.Connect(connectionString)
+           .UseFeatureFlags(featureFlagOptions =>
+           {
+               featureFlagOptions.CacheExpirationInterval = TimeSpan.FromSeconds(30);
+           });
+});
+builder.Services.AddAzureAppConfiguration();
+builder.Services.AddFeatureManagement();
+```
+
+**Usage patterns:**
+```csharp
+// 1. Inject IFeatureManager (most common)
+public class HomeController : Controller
+{
+    private readonly IFeatureManager _featureManager;
+
+    public HomeController(IFeatureManager featureManager)
+    {
+        _featureManager = featureManager;
+    }
+
+    public async Task<IActionResult> Index()
+    {
+        if (await _featureManager.IsEnabledAsync("BetaFeature"))
+        {
+            return View("BetaIndex");
+        }
+        return View();
+    }
+}
+
+// 2. Feature gate attribute (blocks entire action)
+[FeatureGate("BetaFeature")]
+public IActionResult BetaDashboard() => View();
+
+// 3. Feature tag helper (conditionally render HTML)
+// In .cshtml:
+// <feature name="BetaFeature">
+//     <p>This content is only visible when BetaFeature is enabled.</p>
+// </feature>
+```
+
+### Feature Filters
+
+Feature filters evaluate conditions to determine whether a feature is enabled. They enable dynamic, context-sensitive feature evaluation.
+
+#### Targeting Filter
+
+The targeting filter enables features for specific users, groups, or a percentage of the overall audience.
+
+```json
+{
+    "id": "BetaFeature",
+    "enabled": true,
+    "conditions": {
+        "client_filters": [
+            {
+                "name": "Microsoft.Targeting",
+                "parameters": {
+                    "Audience": {
+                        "Users": [
+                            "alice@contoso.com",
+                            "bob@contoso.com"
+                        ],
+                        "Groups": [
+                            {
+                                "Name": "BetaTesters",
+                                "RolloutPercentage": 50
+                            },
+                            {
+                                "Name": "Developers",
+                                "RolloutPercentage": 100
+                            }
+                        ],
+                        "DefaultRolloutPercentage": 10
+                    }
+                }
+            }
+        ]
+    }
+}
+```
+
+**How targeting works:**
+1. Check if the user is in the `Users` list -- if yes, feature is enabled
+2. Check if the user is in any `Groups` -- if yes, apply that group's `RolloutPercentage`
+3. If not in any group, apply `DefaultRolloutPercentage`
+4. Rollout percentages are sticky per user (consistent hashing) -- the same user always gets the same result
+
+**Implementing targeting context:**
+```csharp
+// Implement ITargetingContextAccessor to provide user context
+public class TargetingContextAccessor : ITargetingContextAccessor
+{
+    private readonly IHttpContextAccessor _httpContextAccessor;
+
+    public TargetingContextAccessor(IHttpContextAccessor httpContextAccessor)
+    {
+        _httpContextAccessor = httpContextAccessor;
+    }
+
+    public ValueTask<TargetingContext> GetContextAsync()
+    {
+        var user = _httpContextAccessor.HttpContext?.User;
+        return new ValueTask<TargetingContext>(new TargetingContext
+        {
+            UserId = user?.Identity?.Name ?? "anonymous",
+            Groups = user?.Claims
+                .Where(c => c.Type == ClaimTypes.Role)
+                .Select(c => c.Value) ?? Enumerable.Empty<string>()
+        });
+    }
+}
+
+// Register in Program.cs
+builder.Services.AddSingleton<ITargetingContextAccessor, TargetingContextAccessor>();
+builder.Services.AddFeatureManagement()
+    .WithTargeting();
+```
+
+#### Percentage Rollout Filter (TimeWindow + Percentage)
+
+```json
+{
+    "id": "NewCheckout",
+    "enabled": true,
+    "conditions": {
+        "client_filters": [
+            {
+                "name": "Microsoft.Percentage",
+                "parameters": {
+                    "Value": 25
+                }
+            }
+        ]
+    }
+}
+```
+
+The percentage filter enables a feature for a percentage of all requests. Unlike the targeting filter, it does not guarantee consistency per user (each request is evaluated independently unless you combine it with targeting).
+
+#### Time Window Filter
+
+```json
+{
+    "id": "HolidaySale",
+    "enabled": true,
+    "conditions": {
+        "client_filters": [
+            {
+                "name": "Microsoft.TimeWindow",
+                "parameters": {
+                    "Start": "2026-12-20T00:00:00Z",
+                    "End": "2026-12-31T23:59:59Z"
+                }
+            }
+        ]
+    }
+}
+```
+
+Enables a feature only during the specified time window. Omitting `Start` means "from the beginning of time." Omitting `End` means "forever after Start."
+
+#### Custom Filters
+
+Implement `IFeatureFilter` for custom evaluation logic:
+
+```csharp
+[FilterAlias("Browser")]
+public class BrowserFilter : IFeatureFilter
+{
+    private readonly IHttpContextAccessor _httpContextAccessor;
+
+    public BrowserFilter(IHttpContextAccessor httpContextAccessor)
+    {
+        _httpContextAccessor = httpContextAccessor;
+    }
+
+    public Task<bool> EvaluateAsync(FeatureFilterEvaluationContext context)
+    {
+        var allowedBrowsers = context.Parameters
+            .GetSection("AllowedBrowsers")
+            .Get<string[]>() ?? Array.Empty<string>();
+
+        var userAgent = _httpContextAccessor.HttpContext?
+            .Request.Headers["User-Agent"].ToString() ?? "";
+
+        return Task.FromResult(
+            allowedBrowsers.Any(b => userAgent.Contains(b, StringComparison.OrdinalIgnoreCase)));
+    }
+}
+
+// Register: builder.Services.AddFeatureManagement().AddFeatureFilter<BrowserFilter>();
+```
+
+> **AI-200 Exam Tip:** Know the three built-in filters: **Targeting** (users/groups/percentage with sticky assignment), **TimeWindow** (time-based activation), and **Percentage** (random percentage). The Targeting filter is the most commonly tested because it combines user targeting with gradual rollout.
+
+---
+
+## Labels (Deep Dive)
+
+### Environment Labels
+
+Labels create variants of key-value pairs for different environments without duplicating keys:
+
+```bash
+# Set values with environment labels
+az appconfig kv set --name <config> --key "App:Database:Host" --value "dev-sql.database.windows.net" --label Development --yes
+az appconfig kv set --name <config> --key "App:Database:Host" --value "staging-sql.database.windows.net" --label Staging --yes
+az appconfig kv set --name <config> --key "App:Database:Host" --value "prod-sql.database.windows.net" --label Production --yes
+
+# A value with no label serves as the default/fallback
+az appconfig kv set --name <config> --key "App:Database:Host" --value "default-sql.database.windows.net" --yes
+```
+
+### Loading Labels in .NET
+
+```csharp
+builder.Configuration.AddAzureAppConfiguration(options =>
+{
+    options.Connect(connectionString)
+           // Load defaults (no label) first
+           .Select(KeyFilter.Any, LabelFilter.Null)
+           // Override with environment-specific values
+           .Select(KeyFilter.Any, builder.Environment.EnvironmentName);
+});
+```
+
+**Key rule:** Later `.Select()` calls override earlier ones for matching keys. Load defaults first, then environment-specific overrides.
+
+### Versioning with Labels
+
+Labels can version configuration for deployment strategies:
+
+```bash
+# Version-based labels for canary deployments
+az appconfig kv set --name <config> --key "App:FeatureUrl" --value "/api/v1/feature" --label "v1.0" --yes
+az appconfig kv set --name <config> --key "App:FeatureUrl" --value "/api/v2/feature" --label "v2.0" --yes
+```
+
+### Label Filters for Querying
+
+```bash
+# List all keys with a specific label
+az appconfig kv list --name <config> --label Production
+
+# List all keys matching a label pattern (wildcard)
+az appconfig kv list --name <config> --label "v2*"
+
+# List keys with no label
+az appconfig kv list --name <config> --label "\0"
+```
+
+> **AI-200 Exam Tip:** Labels are case-sensitive. `Production` and `production` are different labels. The null label (no label) is the default/fallback. In CLI, use `\0` to query for the null label.
+
+---
+
+## Configuration Snapshots
+
+Configuration snapshots capture a point-in-time view of your configuration, enabling safe rollback and auditing.
+
+### Creating a Snapshot
+
+```bash
+# Create a snapshot of all Production-labeled keys
+az appconfig snapshot create \
+    --name <config> \
+    --snapshot-name "release-2026-04-17" \
+    --filters '{\"key\":\"App:*\",\"label\":\"Production\"}'
+```
+
+### Snapshot Properties
+
+| Property | Description |
+|----------|-------------|
+| **Name** | Unique identifier for the snapshot |
+| **Status** | `Provisioning`, `Ready`, `Archived`, `Failed` |
+| **Filters** | Key and label filters that define which key-values are included |
+| **Composition type** | `Key` (default) or `Key_Label` |
+| **Retention period** | How long an archived snapshot is retained (default: 30 days) |
+| **Size** | Total size of key-values in the snapshot |
+| **Created** | Timestamp of creation |
+
+### Using Snapshots
+
+```csharp
+// Load configuration from a snapshot
+builder.Configuration.AddAzureAppConfiguration(options =>
+{
+    options.Connect(connectionString)
+           .SelectSnapshot("release-2026-04-17");
+});
+```
+
+### Snapshot Lifecycle
+
+1. **Ready** -- actively usable, counts toward storage quota
+2. **Archived** -- soft-deleted, recoverable within retention period
+3. **Permanently deleted** -- after retention period expires
+
+> **AI-200 Exam Tip:** Snapshots are immutable once created. They provide a safe rollback point for configuration changes. If a deployment goes wrong, load the previous snapshot to restore known-good configuration.

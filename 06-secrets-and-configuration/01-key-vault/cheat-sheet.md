@@ -140,6 +140,69 @@ await _featureManager.IsEnabledAsync("FeatureName");
 
 ---
 
+## Secret Rotation CLI Commands
+
+```bash
+# View key rotation policy
+az keyvault key rotation-policy show --vault-name <v> --name <key>
+
+# Set key rotation policy from file
+az keyvault key rotation-policy update --vault-name <v> --name <key> --value @policy.json
+
+# Rotate a key immediately
+az keyvault key rotate --vault-name <v> --name <key>
+
+# Create Event Grid subscription for Key Vault events
+az eventgrid event-subscription create \
+    --name <sub-name> \
+    --source-resource-id $(az keyvault show --name <v> --query id -o tsv) \
+    --endpoint <function-endpoint> \
+    --included-event-types Microsoft.KeyVault.SecretNearExpiry
+
+# List key versions (verify rotation happened)
+az keyvault key list-versions --vault-name <v> --name <key>
+```
+
+### Rotation Event Types
+
+| Event | Purpose |
+|-------|---------|
+| `SecretNearExpiry` | Trigger proactive rotation |
+| `SecretExpired` | Alert on missed rotation |
+| `SecretNewVersionCreated` | Confirm rotation / invalidate cache |
+| `KeyNearExpiry` | Trigger key rotation |
+| `CertificateNearExpiry` | Trigger certificate renewal |
+
+---
+
+## Secret Caching Patterns
+
+| Pattern | When to Use |
+|---------|-------------|
+| `IMemoryCache` with 5-15 min TTL | Single-instance apps, simplest approach |
+| `IDistributedCache` (Redis) | Multi-instance / scaled-out apps |
+| Event Grid cache invalidation | Immediate uptake of rotated secrets |
+| No cache (direct calls) | Low-frequency access, < 100 calls/min |
+
+### Throttling Limits
+
+- GET: 2,000 per 10 seconds per vault
+- PUT/DELETE: 500 per 10 seconds per vault
+- HTTP 429 = throttled; respect `Retry-After` header
+
+### Caching Code Pattern
+
+```csharp
+// Cache wrapper for Key Vault secrets
+await _cache.GetOrCreateAsync($"kv-{name}", async entry =>
+{
+    entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15);
+    return (await _secretClient.GetSecretAsync(name)).Value.Value;
+});
+```
+
+---
+
 ## Exam Gotchas
 
 1. **Soft delete is mandatory** -- you cannot disable it on new vaults. Retention is 7-90 days (default 90).
