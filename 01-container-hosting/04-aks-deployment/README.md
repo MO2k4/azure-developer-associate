@@ -2,23 +2,39 @@
 
 ## Learning Path 1: Container Hosting
 
-> **Status:** Placeholder -- content will be added in Chunk 3.
-
 ### Overview
 
-This module will cover Azure Kubernetes Service (AKS) cluster creation and workload deployment, including:
+This module covers deploying applications to Azure Kubernetes Service (AKS). You will learn how to create AKS clusters, deploy applications using kubectl and YAML manifests, integrate with Azure Container Registry, configure Services for networking, use namespaces for logical isolation, and scale workloads with HPA and cluster autoscaler.
 
-- AKS cluster creation and configuration
-- Deploying containerized applications with kubectl and Helm
-- Container image management with ACR integration
-- AKS networking basics (kubenet, Azure CNI)
-- Managed identity and RBAC for AKS
+### Learning Objectives
 
-### AI-200 Relevance
+After completing this module, you should be able to:
 
-AKS is new to the AI-200 exam (not in AZ-204). It reflects the shift toward production-grade container orchestration for AI workloads that need GPU nodes, custom operators, or fine-grained resource control.
+- Create and configure an AKS cluster using Azure CLI
+- Connect to an AKS cluster and use kubectl for deployments
+- Deploy applications using Deployments, Services, and YAML manifests
+- Integrate AKS with Azure Container Registry for image pulling
+- Use namespaces for logical isolation of workloads
+- Configure scaling with Horizontal Pod Autoscaler and cluster autoscaler
+- Perform rolling updates and rollbacks
+- Choose the appropriate Kubernetes network plugin
 
-### Microsoft Learn
+### Exam Relevance
 
-- [Introduction to Azure Kubernetes Service](https://learn.microsoft.com/en-us/training/modules/intro-to-azure-kubernetes-service/)
-- [Deploy an application on Azure Kubernetes Service](https://learn.microsoft.com/en-us/training/modules/aks-deploy-container-app/)
+This topic falls under **Learning Path 1: Container Hosting**. Expect questions covering:
+
+- AKS cluster creation options (network plugins, identity, node pools)
+- ACR-to-AKS integration (`--attach-acr` vs image pull secrets)
+- Kubernetes objects (Deployments, Services, namespaces)
+- Scaling strategies (HPA, cluster autoscaler, manual)
+- Rolling updates and rollbacks with kubectl
+
+### Study Materials
+
+| File | Description |
+|------|-------------|
+| [notes.md](notes.md) | Comprehensive study notes on AKS deployment |
+| [cheat-sheet.md](cheat-sheet.md) | CLI commands, defaults, and exam tips |
+| [practice-questions.md](practice-questions.md) | 10 exam-style practice questions with explanations |
+| [hands-on-lab.md](hands-on-lab.md) | Step-by-step labs for cluster creation, deployment, and scaling |
+| [code-examples/aks-deployment.cs](code-examples/aks-deployment.cs) | C# SDK examples for AKS management |
