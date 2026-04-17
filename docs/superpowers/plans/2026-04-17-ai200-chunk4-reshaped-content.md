@@ -1,16 +1,16 @@
-# AI-200 Migration --- Chunk 4: Reshaped Content (Learning Paths 2 + 5 + 7)
+# AI-200 Migration --- Chunk 4: Reshaped Content (split into smaller plans)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+This plan has been split into focused plan files. Use the following plan files to implement each area independently:
 
-**Goal:** Reshape Cosmos DB for AI/vector focus, update backend services (dead-letter, CloudEvents, managed identity), create OpenTelemetry content, and reshape App Insights into KQL/Workbooks depth.
+- docs/superpowers/plans/2026-04-17-ai200-chunk4-cosmos-db.md  (Cosmos DB reshape)
+- docs/superpowers/plans/2026-04-17-ai200-chunk4-backend-services.md  (Service Bus, Event Grid, Azure Functions)
+- docs/superpowers/plans/2026-04-17-ai200-chunk4-opentelemetry.md  (OpenTelemetry new topic)
+- docs/superpowers/plans/2026-04-17-ai200-chunk4-logs-metrics.md  (Logs, Metrics, Analysis reshape)
+- docs/superpowers/plans/2026-04-17-ai200-chunk4-final-verify.md  (Verification & commits)
 
-**Architecture:** One new topic (OpenTelemetry) gets full 5-file treatment. Five existing topics get significant content updates --- reshaping means rewriting notes.md and updating all other files to match. All C# for code examples.
+Keep this file as an index and run each plan independently or in parallel as appropriate.
 
-**Tech Stack:** Markdown, C#, KQL, Azure CLI
 
-**Dependencies:** Chunk 1 (Foundation) must be completed first --- it migrates existing content to new locations.
-
----
 
 ## Task 1: Cosmos DB for NoSQL with AI Focus --- Full Reshape
 

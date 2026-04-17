@@ -1,14 +1,20 @@
-# AI-200 Migration — Chunk 3: Vector Databases (Learning Paths 3 + 4)
+# AI-200 Migration — Chunk 3: Vector Databases (SPLIT)
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+This monolithic plan has been split into focused, per-topic plans to make implementation and review easier. See the new plan files below — each contains the full 5-file treatment and checklists extracted from the original plan.
 
-**Goal:** Create full study content for PostgreSQL/pgvector (3 topics in Python) and Azure Managed Redis (3 topics in C#/Python) — all entirely new content for AI-200.
+New per-topic plans (created):
 
-**Architecture:** Six new topics each get the full 5-file treatment. PostgreSQL topics use Python (psycopg, pgvector). Redis data/events use C# (StackExchange.Redis), Redis vectors use Python (redis-py).
+- docs/superpowers/plans/2026-04-17-ai200-chunk3-postgresql-fundamentals.md
+- docs/superpowers/plans/2026-04-17-ai200-chunk3-pgvector-embeddings.md
+- docs/superpowers/plans/2026-04-17-ai200-chunk3-vector-search-optimization.md
+- docs/superpowers/plans/2026-04-17-ai200-chunk3-redis-data-operations.md
+- docs/superpowers/plans/2026-04-17-ai200-chunk3-redis-event-messaging.md
+- docs/superpowers/plans/2026-04-17-ai200-chunk3-redis-vector-storage.md
 
-**Tech Stack:** Markdown, Python, C#, Azure CLI, psql
+Notes
 
-**Dependencies:** Chunk 1 (Foundation) must be completed first — it creates the directory structure with placeholder READMEs.
+- The original monolithic content remains in this file below this notice for reference and archival. Implementers should use the new per-topic files as the authoritative task lists.
+- Suggested commit strategy: one commit per topic when creating the 5-file treatment and code examples.
 
 ---
 
