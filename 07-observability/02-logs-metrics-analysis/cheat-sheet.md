@@ -1,179 +1,170 @@
-# Application Insights - Cheat Sheet
+# Cheat Sheet --- Logs, Metrics, and Analysis
 
-## Telemetry Types Summary
-
-| Telemetry Type | TelemetryClient Method | KQL Table | Description |
-|---------------|----------------------|-----------|-------------|
-| Request | (auto-collected) | `requests` | Incoming HTTP requests |
-| Dependency | `TrackDependency()` | `dependencies` | Outgoing calls (HTTP, SQL, etc.) |
-| Exception | `TrackException()` | `exceptions` | Handled and unhandled exceptions |
-| Trace | `TrackTrace()` | `traces` | Diagnostic log messages |
-| Page View | `TrackPageView()` | `pageViews` | Browser page loads |
-| Custom Event | `TrackEvent()` | `customEvents` | Business events you define |
-| Custom Metric | `TrackMetric()` | `customMetrics` | Numeric measurements |
-| Availability | `TrackAvailability()` | `availabilityResults` | Availability test results |
-
----
-
-## Key KQL Operators and Functions
-
-### Essential Operators
+## KQL Operator Quick Reference
 
 | Operator | Purpose | Example |
 |----------|---------|---------|
-| `where` | Filter rows | `requests \| where success == false` |
-| `summarize` | Aggregate | `summarize count() by name` |
+| `where` | Filter rows | `where resultCode == "500"` |
 | `project` | Select columns | `project timestamp, name, duration` |
-| `extend` | Add column | `extend durationSec = duration / 1000` |
+| `extend` | Add calculated columns | `extend seconds = duration / 1000` |
+| `summarize` | Aggregate | `summarize count() by name` |
 | `order by` | Sort | `order by duration desc` |
-| `take` | Limit rows | `take 10` |
-| `join` | Combine tables | `join kind=inner (T2) on key` |
-| `union` | Stack tables | `union requests, dependencies` |
+| `take` / `limit` | Return N rows | `take 10` |
+| `join` | Combine tables | `join kind=inner (table) on key` |
 | `render` | Visualize | `render timechart` |
-| `let` | Define variable | `let threshold = 1000;` |
+| `mv-expand` | Expand arrays | `mv-expand items` |
+| `union` | Combine result sets | `union requests, dependencies` |
+| `let` | Define variables | `let threshold = 1000` |
+| `distinct` | Unique values | `distinct name` |
+| `top` | Top N by column | `top 10 by duration desc` |
+| `count` | Count rows | `requests | count` |
+| `parse` | Extract from strings | `parse message with "Order " orderId " status " status` |
 
-### Essential Functions
+## summarize Aggregation Functions
 
-| Function | Purpose | Example |
-|----------|---------|---------|
-| `ago()` | Relative time | `ago(24h)`, `ago(7d)` |
-| `bin()` | Time bucketing | `bin(timestamp, 1h)` |
-| `count()` | Count rows | `summarize count()` |
-| `countif()` | Conditional count | `countif(success == false)` |
-| `avg()` | Average | `avg(duration)` |
-| `percentile()` | Percentile | `percentile(duration, 95)` |
-| `sum()` | Sum | `sum(itemCount)` |
-| `tostring()` | Type conversion | `tostring(customDimensions["key"])` |
-| `todynamic()` | Parse JSON | `todynamic(customDimensions)` |
-| `strcat()` | String concat | `strcat(name, " - ", resultCode)` |
-| `contains` | String search | `where name contains "order"` |
-| `round()` | Round number | `round(avg(duration), 2)` |
+| Function | Description |
+|----------|-------------|
+| `count()` | Total row count |
+| `countif(predicate)` | Conditional count |
+| `dcount(column)` | Distinct count |
+| `sum(column)` | Sum |
+| `avg(column)` | Average |
+| `min(column)` / `max(column)` | Min/Max |
+| `percentile(column, N)` | Nth percentile |
+| `stdev(column)` | Standard deviation |
+| `make_list(column)` | Collect into array |
+| `make_set(column)` | Collect unique into array |
+| `arg_max(column, *)` | Row with max value |
+| `arg_min(column, *)` | Row with min value |
 
----
+## Time Functions
 
-## Availability Test Types
+| Function | Description | Example |
+|----------|-------------|---------|
+| `ago(timespan)` | Relative time | `ago(1h)`, `ago(7d)` |
+| `now()` | Current UTC time | `now()` |
+| `bin(column, size)` | Time bucketing | `bin(timestamp, 5m)` |
+| `startofday()` | Start of day | `startofday(timestamp)` |
+| `datetime_diff()` | Time difference | `datetime_diff('minute', t1, t2)` |
+| `format_datetime()` | Format output | `format_datetime(timestamp, 'yyyy-MM-dd')` |
 
-| Type | Use Case | Configuration | Status |
-|------|----------|---------------|--------|
-| **URL Ping** | Simple endpoint check | Portal / CLI | Available |
-| **Standard** | HTTP checks with SSL validation, headers, POST support | Portal / CLI | Available (recommended) |
-| **Custom TrackAvailability** | Complex multi-step, authenticated flows | Code (Azure Function) | Available |
-| **Multi-Step Web Test** | Recorded multi-step sequences | Visual Studio | **Deprecated** |
+## join Kinds
 
-Key points:
-- Standard test is the **default recommendation** for new tests.
-- Multi-step is **deprecated** -- replace with `TrackAvailability()`.
-- Minimum **5 test locations** recommended.
-- Frequency options: **5, 10, or 15 minutes**.
+| Kind | Behavior |
+|------|----------|
+| `inner` | Only matching rows |
+| `leftouter` | All left + matching right |
+| `rightouter` | Matching left + all right |
+| `fullouter` | All from both sides |
+| `leftanti` | Left rows with NO match |
+| `leftsemi` | Left rows WITH match (no right cols) |
 
----
+## render Types
 
-## Alert Types
+| Type | Best For |
+|------|----------|
+| `timechart` | Time-series data |
+| `barchart` | Categorical comparison |
+| `columnchart` | Vertical bar comparison |
+| `piechart` | Proportions |
+| `scatterchart` | Correlation |
+| `areachart` | Cumulative time-series |
+| `table` | Raw data |
 
-| Alert Type | Trigger | Data Source | Use Case |
-|-----------|---------|-------------|----------|
-| **Metric Alert** | Metric crosses threshold | Platform/custom metrics | CPU > 80%, response time > 2s |
-| **Log Alert** | KQL query returns results | Log Analytics / App Insights logs | Custom conditions, complex logic |
-| **Activity Log Alert** | Azure management event | Activity log | Resource deleted, deployment failed |
-| **Smart Detection** | ML anomaly detection | App Insights (automatic) | No config needed, auto-enabled |
+## Application Insights Key Tables
 
-### Alert Rule Components
-- **Scope**: Target resource(s)
-- **Condition**: Signal + threshold/query
-- **Action Group**: Email, SMS, webhook, Azure Function, Logic App
-- **Severity**: 0 (Critical) to 4 (Verbose)
+| Table | Content |
+|-------|---------|
+| `requests` | Incoming HTTP requests |
+| `dependencies` | Outgoing calls |
+| `exceptions` | Exceptions |
+| `traces` | Log messages |
+| `customEvents` | Custom events |
+| `customMetrics` | Custom metrics |
+| `pageViews` | Browser page loads |
+| `availabilityResults` | Ping test results |
 
----
+## Alert Types Quick Reference
 
-## Sampling Types
+| Alert Type | Signal | Evaluation | Use Case |
+|-----------|--------|-----------|----------|
+| Metric | Platform/custom metrics | 1 min | CPU > 80% |
+| Log | KQL query result | 1 min - 1 day | Error count > threshold |
+| Activity Log | Resource events | Real-time | VM deleted |
+| Smart Detection | ML anomaly | Automatic | Response time degradation |
 
-| Type | Where | Config | Network Savings | Default | Best For |
-|------|-------|--------|----------------|---------|----------|
-| **Adaptive** | SDK (client) | Automatic target rate | Yes | Yes (ASP.NET Core) | Most scenarios |
-| **Fixed-Rate** | SDK (client) | Set percentage (e.g., 25%) | Yes | No | Predictable volume |
-| **Ingestion** | Service (server) | Portal setting | **No** | No | Can't modify app code |
+## Alert Severity
 
-Key points:
-- Adaptive is **enabled by default** in ASP.NET Core.
-- You can **exclude types** from sampling: `excludedTypes: "Exception;Event"`.
-- Ingestion sampling does **NOT** reduce network traffic.
-- Sampling preserves statistical accuracy -- related items stay together.
+| Level | Name | Example |
+|-------|------|---------|
+| 0 | Critical | Service down |
+| 1 | Error | High error rate |
+| 2 | Warning | Slow response time |
+| 3 | Informational | Scaling event |
+| 4 | Verbose | Diagnostic info |
 
----
+## Action Group Actions
 
-## Instrumentation Approaches
+| Action | Description |
+|--------|-------------|
+| Email/SMS | Notifications |
+| Azure Function | Serverless handler |
+| Logic App | Workflow trigger |
+| Webhook | Custom HTTP endpoint |
+| ITSM | Ticket creation |
+| Automation Runbook | Azure Automation |
+| Event Hub | Stream to external |
 
-| Approach | Code Changes | Control Level | Best For |
-|----------|-------------|---------------|---------|
-| **Auto-instrumentation** | None | Standard telemetry only | Quick setup, App Service |
-| **Classic SDK** (`Microsoft.ApplicationInsights.AspNetCore`) | Add NuGet + config | Full (custom telemetry, processors, initializers) | Existing projects |
-| **OpenTelemetry Distro** (`Azure.Monitor.OpenTelemetry.AspNetCore`) | Add NuGet + config | Full + vendor-neutral | **New projects (recommended)** |
+## CLI Commands
 
----
+```bash
+# Create action group
+az monitor action-group create --name myAG --resource-group myRG \
+  --short-name myAG --action email admin admin@example.com
 
-## Key Connection Points
+# Create metric alert
+az monitor metrics alert create --name myAlert --resource-group myRG \
+  --scopes <resource-id> --condition "avg requests/failed > 10" \
+  --window-size 5m --evaluation-frequency 1m --severity 2
 
-| Concept | Key Property / Header |
-|---------|----------------------|
-| Connect to App Insights | **Connection string** (not instrumentation key) |
-| Application Map identity | `cloud_RoleName` (set via telemetry initializer) |
-| Distributed trace correlation | `operation_Id` (= W3C trace ID) |
-| Parent-child linking | `operation_ParentId` |
-| W3C header | `traceparent` header |
-| Data storage | Log Analytics workspace (workspace-based) |
+# Create log alert
+az monitor scheduled-query create --name myLogAlert --resource-group myRG \
+  --scopes <resource-id> --condition "count > 10" \
+  --condition-query "exceptions | summarize count()" \
+  --window-size 5 --evaluation-frequency 5 --severity 2
 
----
+# Create diagnostic settings
+az monitor diagnostic-settings create --name export \
+  --resource <resource-id> \
+  --storage-account <storage-id> \
+  --logs '[{"categoryGroup":"allLogs","enabled":true}]'
+```
 
-## Important Interfaces
+## Common KQL Patterns
 
-| Interface | Purpose | Example Use |
-|-----------|---------|-------------|
-| `ITelemetryInitializer` | **Modify/enrich** all telemetry items | Add cloud role name, custom properties |
-| `ITelemetryProcessor` | **Filter/drop** telemetry items | Exclude health checks, custom sampling |
-| `ISupportProperties` | Access custom properties on telemetry | `telemetry.Properties["key"] = "value"` |
+```kql
+-- Error rate over time
+requests | summarize errorRate = round(100.0 * countif(resultCode startswith "5") / count(), 2) by bin(timestamp, 5m)
 
-Key difference: **Initializers** enrich data, **Processors** filter data.
+-- Top 10 slowest endpoints
+requests | summarize avg(duration) by name | top 10 by avg_duration desc
 
----
+-- Exceptions with request context
+exceptions | join kind=inner (requests) on operation_Id | project timestamp, type, outerMessage, url = name
 
-## Data Retention
-
-| Setting | Default | Maximum |
-|---------|---------|---------|
-| Application Insights (workspace-based) | 90 days | 730 days (2 years) |
-| Retention setting location | Log Analytics workspace | -- |
-| Cost | Free up to 90 days | Additional cost beyond 90 days |
-
----
+-- Parse custom dimensions
+traces | extend parsed = todynamic(customDimensions) | extend userId = tostring(parsed.UserId)
+```
 
 ## Exam Gotchas
 
-1. **Connection string vs instrumentation key**: Always use **connection string**. Instrumentation keys are deprecated.
-
-2. **Multi-step web tests**: They are **deprecated**. The answer for complex availability tests is `TrackAvailability()`.
-
-3. **Ingestion sampling does NOT save network bandwidth**: Data is still sent to Azure; it is just discarded at ingestion. Only adaptive and fixed-rate sampling reduce network traffic.
-
-4. **Telemetry initializer vs processor**: Initializers **add/modify** properties. Processors **filter/drop** items. Know which to use for each scenario.
-
-5. **Adaptive sampling is the default**: It is enabled by default in ASP.NET Core. You do not need to configure it unless you want to customize it.
-
-6. **Flush in short-lived processes**: Always call `TelemetryClient.Flush()` in Azure Functions, console apps, and other short-lived processes. Add a brief delay after flushing.
-
-7. **Cloud role name**: Must be set for each service/component to appear correctly on Application Map. Use a telemetry initializer.
-
-8. **Workspace-based resources**: All new Application Insights resources are workspace-based. Classic resources are deprecated. Retention is set on the Log Analytics workspace.
-
-9. **Live Metrics are free**: Live Metrics data is not stored and does not count toward billing.
-
-10. **OpenTelemetry distro is the new recommended SDK**: `Azure.Monitor.OpenTelemetry.AspNetCore` replaces `Microsoft.ApplicationInsights.AspNetCore` for new projects.
-
-11. **Smart Detection is automatic**: It is enabled by default and requires no configuration. It uses ML to detect anomalies.
-
-12. **KQL table names**: Know the mapping -- `requests`, `dependencies`, `exceptions`, `traces`, `customEvents`, `customMetrics`, `availabilityResults`, `pageViews`.
-
-13. **Availability test locations**: Microsoft recommends a minimum of **5** test locations.
-
-14. **W3C TraceContext**: Application Insights uses W3C TraceContext by default for distributed tracing correlation. The `traceparent` header carries the trace ID.
-
-15. **GetMetric() for high-volume metrics**: Use `TelemetryClient.GetMetric()` for pre-aggregated metrics instead of `TrackMetric()` for high-volume scenarios to reduce telemetry volume and cost.
+1. **Logs = KQL, Metrics = Metric Explorer** --- do not confuse the query approaches.
+2. **Log alerts use KQL queries** --- metric alerts use threshold conditions.
+3. **Dynamic thresholds** use ML --- no manual threshold configuration needed.
+4. **Action groups** are reusable across multiple alert rules.
+5. **Live Metrics do not count against billing** --- data is not stored.
+6. **Ingestion sampling does NOT reduce network traffic** --- data is sent then dropped.
+7. **Default retention is 90 days** for Application Insights, configurable up to 730 days.
+8. **`mv-expand` creates new rows** from array elements --- row count increases.
+9. **`join` default is `inner`** if kind is not specified.
+10. **`bin()` is required for `render timechart`** --- it needs bucketed time data.

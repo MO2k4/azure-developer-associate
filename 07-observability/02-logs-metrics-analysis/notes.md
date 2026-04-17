@@ -1,404 +1,492 @@
-# Application Insights - Comprehensive Study Notes
+# Logs, Metrics, and Analysis --- Study Notes
 
-## 1. Azure Monitor Overview
+## 1. Azure Monitor Data Platform
 
-Azure Monitor is the unified monitoring platform for Azure. It collects, analyzes, and acts on telemetry from cloud and on-premises environments.
+### Metrics vs Logs
 
-### Core Pillars
+| Aspect | Metrics | Logs |
+|--------|---------|------|
+| **Data type** | Numerical values at regular intervals | Structured event records |
+| **Storage** | Time-series database | Log Analytics workspace |
+| **Latency** | Near real-time (< 1 minute) | Minutes (ingestion + indexing) |
+| **Query language** | Metric Explorer (visual) | KQL (text-based) |
+| **Cost** | Lower (included for platform metrics) | Higher (per GB ingested) |
+| **Retention** | 93 days (platform metrics) | 30-730 days (configurable) |
+| **Best for** | Dashboards, fast alerts, trend analysis | Deep investigation, correlation, root cause analysis |
 
-- **Metrics**: Numerical values collected at regular intervals. Stored in a time-series database. Near real-time, lightweight. Examples: CPU percentage, request count, response time.
-- **Logs**: Event data stored in Log Analytics workspaces. Queried using Kusto Query Language (KQL). Richer and more flexible than metrics but with higher latency.
-- **Alerts**: Automated notifications or actions triggered when conditions are met in metrics or logs.
-- **Workbooks**: Interactive reports combining text, queries, metrics, and parameters into rich visual reports.
+### When to Use Metrics
 
-### Data Sources
+- Real-time dashboards and monitoring
+- Threshold-based alerts (CPU > 80%)
+- Trend analysis over time
+- Low-latency detection (< 1 minute)
 
-Azure Monitor collects data from:
-- Application code (via Application Insights)
-- Operating system (guest OS metrics/logs)
-- Azure resources (platform metrics/logs)
-- Azure subscriptions (activity log)
-- Azure tenant (Azure AD logs)
-- Custom sources (REST API, agents)
+### When to Use Logs
 
----
-
-## 2. Application Insights
-
-Application Insights is an extensible Application Performance Management (APM) service within Azure Monitor. It is designed for developers to monitor live applications, detect performance anomalies, diagnose issues, and understand user behavior.
-
-### Workspace-Based Resources
-
-- **All new Application Insights resources are workspace-based** -- they store data in a Log Analytics workspace.
-- Classic (non-workspace) resources are deprecated.
-- Benefits: unified log queries across multiple resources, cross-workspace queries, longer data retention options, customer-managed keys.
-
-### Connection Strings (Replacing Instrumentation Keys)
-
-- **Connection strings are the recommended way** to connect to Application Insights.
-- They contain the ingestion endpoint and instrumentation key in a single string.
-- Format: `InstrumentationKey=<key>;IngestionEndpoint=https://<region>.in.applicationinsights.azure.com/;LiveEndpoint=https://<region>.livediagnostics.monitor.azure.com/`
-- Instrumentation keys alone are **deprecated** -- always use connection strings.
-- Connection strings support regional endpoints, reducing cross-region data transfer.
-
-**Exam tip**: If a question asks how to connect an application to Application Insights, the answer is "connection string," not "instrumentation key."
+- Detailed root-cause investigation
+- Correlation across services (distributed tracing)
+- Complex queries with joins and aggregations
+- Long-term data retention and compliance
+- Flexible ad-hoc analysis
 
 ---
 
-## 3. Instrumentation Approaches
+## 2. KQL (Kusto Query Language) Deep Dive
 
-### Auto-Instrumentation (Codeless / Agent-Based)
+### Essential Operators
 
-- No code changes required.
-- Enable via Azure portal, ARM templates, or agents.
-- Supported platforms: Azure App Service (.NET, Java, Node.js, Python), Azure VMs, Azure Functions, AKS.
-- Collects standard telemetry automatically: requests, dependencies, exceptions, performance counters.
-- **Preferred approach** when available -- simplest to enable.
-
-### SDK-Based Instrumentation
-
-- Requires adding the Application Insights SDK NuGet packages and code to your application.
-- Provides full control: custom telemetry, telemetry initializers, telemetry processors, custom sampling.
-- Required for: custom events, custom metrics, advanced filtering, custom properties on telemetry.
-- Key packages:
-  - `Microsoft.ApplicationInsights.AspNetCore` (ASP.NET Core)
-  - `Microsoft.ApplicationInsights` (core SDK)
-  - `Azure.Monitor.OpenTelemetry.AspNetCore` (OpenTelemetry-based, newer approach)
-
-### When to Use Each
-
-| Scenario | Approach |
-|----------|----------|
-| Quick monitoring with no code changes | Auto-instrumentation |
-| Custom events and metrics | SDK-based |
-| Custom telemetry processing | SDK-based |
-| Azure App Service with standard telemetry needs | Auto-instrumentation |
-| Full control over what is collected | SDK-based |
-| OpenTelemetry standardization | SDK (OpenTelemetry distro) |
-
----
-
-## 4. Telemetry Types
-
-### Standard Telemetry
-
-| Type | Description | KQL Table |
-|------|-------------|-----------|
-| **Requests** | Incoming HTTP requests to your app | `requests` |
-| **Dependencies** | Outgoing calls (HTTP, SQL, Azure Storage, etc.) | `dependencies` |
-| **Exceptions** | Unhandled and tracked exceptions | `exceptions` |
-| **Traces** | Diagnostic log messages (ILogger, TrackTrace) | `traces` |
-| **Page Views** | Browser-side page load telemetry | `pageViews` |
-| **Custom Events** | User actions or business events you define | `customEvents` |
-| **Custom Metrics** | Application-specific measurements | `customMetrics` |
-| **Performance Counters** | CPU, memory, GC, thread counts | `performanceCounters` |
-| **Availability** | Results from availability (ping) tests | `availabilityResults` |
-
-### Telemetry Properties
-
-Every telemetry item can carry:
-- **Standard properties**: timestamp, operation ID, session ID, user ID, cloud role name, etc.
-- **Custom properties**: key-value string pairs added via `TelemetryClient` or telemetry initializers.
-- **Custom measurements**: key-value numeric pairs (on events and requests).
-
----
-
-## 5. Application Map
-
-- Automatically discovers the topology of your distributed application.
-- Shows all components (services, databases, external dependencies) and the calls between them.
-- Displays health indicators: request rates, failure rates, average response times.
-- Helps identify performance bottlenecks and failure hotspots.
-- Components are identified by the **cloud role name** property -- ensure each microservice sets a unique cloud role name.
-- Accessible from the Application Insights resource in the Azure portal.
-
----
-
-## 6. Live Metrics
-
-- Real-time telemetry stream with approximately 1-second latency.
-- Shows: incoming request rate, request duration, request failure rate, dependency call rate, dependency failure rate, exceptions.
-- Includes server health metrics: CPU, memory, GC.
-- Supports filtering to focus on specific operations or instances.
-- Does **not** count against billing -- live metrics data is not stored or sampled.
-- Useful for live deployments, incident response, and validating that instrumentation works.
-
----
-
-## 7. Availability Tests
-
-Availability tests proactively monitor your application's availability and responsiveness from multiple geographic locations.
-
-### Test Types
-
-| Type | Description | Status |
-|------|-------------|--------|
-| **URL Ping Test** | Simple HTTP request to a URL. Validates status code and optionally response body. | Available |
-| **Standard Test** | Similar to URL ping but supports SSL certificate validation, proactive lifetime check, HEAD requests, custom headers, and custom data with POST requests. | Available (recommended) |
-| **Custom TrackAvailability** | Code-based test using `TelemetryClient.TrackAvailability()`. For complex scenarios (multi-step, authenticated). | Available |
-| **Multi-Step Web Test** | Recording of a sequence of web requests. | **Deprecated** (use TrackAvailability instead) |
-
-### Key Configuration Options
-
-- **Test frequency**: 5, 10, or 15 minutes.
-- **Test locations**: Select from Azure datacenter locations worldwide (minimum 5 recommended).
-- **Success criteria**: HTTP status code, response time threshold, content match.
-- **Alerts**: Automatically triggered when test failures exceed a threshold.
-
-### Exam Tips for Availability Tests
-
-- Standard test is the **recommended** type for new tests.
-- Multi-step web tests are **deprecated** -- if a question mentions complex multi-step scenarios, the answer is `TrackAvailability()`.
-- Availability tests run from Azure infrastructure, not from your application.
-- Results appear in the `availabilityResults` table in Log Analytics.
-
----
-
-## 8. Alerts
-
-### Alert Types
-
-| Type | Trigger Source | Use Case |
-|------|---------------|----------|
-| **Metric Alerts** | Metric values crossing a threshold | CPU > 80%, response time > 2s |
-| **Log Alerts** | KQL query results | Error count > 10 in 5 minutes |
-| **Activity Log Alerts** | Azure resource lifecycle events | VM deallocated, deployment failed |
-| **Smart Detection** | ML-based anomaly detection | Automatic, no configuration needed |
-
-### Alert Rule Components
-
-1. **Target resource**: The resource to monitor.
-2. **Condition/Signal**: Metric, log query, or activity log event.
-3. **Actions**: What happens when alert fires (Action Group): email, SMS, webhook, Azure Function, Logic App, ITSM.
-4. **Alert rule details**: Name, severity (0-4), description, auto-resolve.
-
-### Smart Detection
-
-- Automatically detects performance anomalies and failure patterns.
-- No configuration required -- enabled by default.
-- Detects: slow response times, slow page loads, degradation in dependency response, increase in exception rates, memory leaks.
-- Sends email notifications to subscription owners/contributors.
-
----
-
-## 9. Log Analytics and KQL Basics
-
-### Key Tables for Application Insights
-
-| Table | Content |
-|-------|---------|
-| `requests` | Incoming HTTP requests |
-| `dependencies` | Outgoing dependency calls |
-| `exceptions` | Exception telemetry |
-| `traces` | Log/trace messages |
-| `customEvents` | Custom events |
-| `customMetrics` | Custom metrics |
-| `pageViews` | Browser page views |
-| `availabilityResults` | Availability test results |
-| `performanceCounters` | Performance counter data |
-| `browserTimings` | Browser-side performance |
-
-### Essential KQL Operators
+#### where --- Filter Rows
 
 ```kql
-// where - filter rows
-requests | where resultCode == "500"
-
-// summarize - aggregate data
-requests | summarize count() by bin(timestamp, 1h)
-
-// project - select/rename columns
-requests | project timestamp, name, duration, resultCode
-
-// order by / sort by - sort results
-requests | order by duration desc
-
-// take / limit - return N rows
-requests | take 10
-
-// extend - add calculated columns
-requests | extend durationSeconds = duration / 1000
-
-// join - combine tables
 requests
-| join kind=inner (exceptions) on operation_Id
+| where timestamp > ago(1h)
+| where resultCode == "500"
+| where duration > 1000
+```
 
-// render - visualize results
+#### project --- Select and Rename Columns
+
+```kql
+requests
+| project timestamp, name, duration, resultCode
+| project-rename url = name, responseTime = duration
+```
+
+#### extend --- Add Calculated Columns
+
+```kql
+requests
+| extend durationSeconds = duration / 1000.0
+| extend isSlowRequest = duration > 2000
+| extend dayOfWeek = dayofweek(timestamp)
+```
+
+#### summarize --- Aggregate Data
+
+The most powerful KQL operator for analysis:
+
+```kql
+// Count requests per hour
+requests
+| summarize requestCount = count() by bin(timestamp, 1h)
+
+// Average duration by endpoint
+requests
+| summarize avgDuration = avg(duration),
+            p95Duration = percentile(duration, 95),
+            requestCount = count()
+  by name
+
+// Multiple aggregations
+requests
+| summarize
+    totalRequests = count(),
+    failedRequests = countif(resultCode startswith "5"),
+    avgDuration = avg(duration),
+    maxDuration = max(duration),
+    p99Duration = percentile(duration, 99)
+  by bin(timestamp, 1h)
+```
+
+**Key aggregation functions:**
+- `count()` --- total rows
+- `countif(predicate)` --- conditional count
+- `sum(column)` --- sum of values
+- `avg(column)` --- average
+- `min(column)`, `max(column)` --- min/max
+- `percentile(column, N)` --- Nth percentile
+- `dcount(column)` --- distinct count
+- `make_list(column)` --- collect into array
+- `make_set(column)` --- collect unique values into array
+
+#### render --- Visualize Results
+
+```kql
+// Time chart
 requests
 | summarize count() by bin(timestamp, 1h)
 | render timechart
+
+// Bar chart
+requests
+| summarize count() by name
+| render barchart
+
+// Pie chart
+requests
+| summarize count() by resultCode
+| render piechart
 ```
 
-### Common KQL Functions
+**Supported render types:** `timechart`, `barchart`, `columnchart`, `piechart`, `scatterchart`, `areachart`, `table`
 
-- `ago(1h)` -- relative time (1 hour ago)
-- `bin(timestamp, 5m)` -- bucket time into intervals
-- `count()`, `sum()`, `avg()`, `min()`, `max()`, `percentile()` -- aggregations
-- `strcat()` -- string concatenation
-- `contains`, `has`, `startswith` -- string matching
-- `todynamic()` -- parse JSON strings
-- `tostring()`, `toint()`, `todouble()` -- type conversions
+#### join --- Combine Tables
 
----
+```kql
+// Inner join: requests with their exceptions
+requests
+| where resultCode startswith "5"
+| join kind=inner (
+    exceptions
+    | project operation_Id, exceptionType = type, exceptionMessage = outerMessage
+  ) on operation_Id
 
-## 10. Distributed Tracing
-
-### Concepts
-
-- Distributed tracing tracks a single user request as it flows through multiple services/components.
-- Each operation gets a unique **operation ID** (also called trace ID) that correlates all telemetry items for that request.
-- **Parent ID** links child operations to their parent (e.g., an outgoing dependency call linked to the incoming request).
-
-### W3C TraceContext
-
-- W3C TraceContext is the **standard** for distributed tracing correlation.
-- Application Insights uses W3C TraceContext by default.
-- HTTP headers:
-  - `traceparent`: Contains trace ID, span ID, and trace flags.
-  - `tracestate`: Vendor-specific trace data.
-- Format of `traceparent`: `00-<trace-id>-<parent-id>-<trace-flags>` (e.g., `00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01`)
-
-### Correlation in Application Insights
-
-- `operation_Id` = trace ID (shared across all telemetry in one distributed operation)
-- `operation_ParentId` = parent span ID
-- `id` = current span ID
-- Application Map uses these IDs to build the topology view.
-
----
-
-## 11. Sampling
-
-Sampling reduces telemetry volume and cost while preserving statistically accurate analysis. Three types:
-
-### Adaptive Sampling (Default for ASP.NET / ASP.NET Core)
-
-- Automatically adjusts the volume of telemetry sent from your app.
-- Targets a configurable maximum rate (default: 5 items/second per server).
-- Adapts up and down based on traffic volume.
-- Preserves diagnostic accuracy by keeping related items together (e.g., request + its exceptions).
-- **Enabled by default** in ASP.NET Core SDK.
-
-### Fixed-Rate Sampling
-
-- You set a fixed percentage (e.g., 20% means 1 in 5 items are sent).
-- Configured in code or configuration.
-- Both client and server use the same rate for coordinated sampling.
-- Useful when you want predictable telemetry volume.
-
-### Ingestion Sampling
-
-- Applied at the Application Insights service endpoint (server-side).
-- Configured in the Azure portal.
-- Reduces stored data without changing what the SDK sends.
-- Useful when you cannot modify the application but need to reduce costs.
-- Applied **after** the data arrives at the ingestion endpoint.
-
-### Sampling Comparison
-
-| Feature | Adaptive | Fixed-Rate | Ingestion |
-|---------|----------|------------|-----------|
-| Where applied | SDK (client) | SDK (client) | Service (server) |
-| Configuration | Automatic | Manual percentage | Portal setting |
-| Predictability | Variable | Predictable | Predictable |
-| Network savings | Yes | Yes | No |
-| Default in ASP.NET Core | Yes | No | No |
-| Coordinated client-server | No | Yes | No |
-
-**Exam tip**: Know that adaptive sampling is the default and that ingestion sampling does NOT reduce network traffic (data is still sent, just discarded at ingestion).
-
----
-
-## 12. Profiler and Snapshot Debugger
-
-### Application Insights Profiler
-
-- Captures performance traces for your live application.
-- Shows exact code paths (hot path) and time spent in each method.
-- Helps diagnose slow requests by showing method-level timing.
-- Supported on: Azure App Service, Azure VMs, Azure Cloud Services, Azure Service Fabric.
-- Low overhead -- designed for production use.
-- Requires: Application Insights SDK and Profiler agent enabled.
-
-### Snapshot Debugger
-
-- Automatically collects debug snapshots when exceptions occur in production.
-- Captures local variables, call stack, and parameter values at the point of the exception.
-- No need to reproduce the issue -- snapshots are collected automatically.
-- Supported on: .NET and .NET Core apps on Azure App Service, VMs, AKS.
-- View snapshots in the Azure portal (Failures blade > select exception > Open Debug Snapshot).
-
----
-
-## 13. Usage Analytics
-
-Application Insights provides built-in usage analysis tools:
-
-| Tool | Purpose |
-|------|---------|
-| **Users** | How many people use your app and its features |
-| **Sessions** | How many sessions of user activity include specific pages/features |
-| **Events** | How often specific pages and features are used |
-| **Funnels** | Track user progression through a multi-step process (conversion rates) |
-| **Cohorts** | Define reusable sets of users, sessions, events, or operations |
-| **Retention** | How many users return to your app over time |
-| **User Flows** | Visualize how users navigate between pages and features |
-| **Impact** | How load times and other properties influence conversion rates |
-
----
-
-## 14. Continuous Export and Data Retention
-
-### Data Retention
-
-- Default retention: **90 days**.
-- Configurable up to **730 days (2 years)** in workspace-based resources (via the Log Analytics workspace retention setting).
-- Retention beyond 90 days incurs additional costs.
-- Different tables can have different retention periods.
-
-### Continuous Export (Deprecated)
-
-- Classic continuous export is **deprecated** for workspace-based resources.
-- Replacement: **Diagnostic Settings** to export to:
-  - Azure Storage accounts
-  - Azure Event Hubs
-  - Log Analytics workspace (if not already workspace-based)
-- Data export from Log Analytics workspace (preview) for streaming to Event Hubs or Storage.
-
----
-
-## 15. OpenTelemetry Integration with Azure Monitor
-
-### Overview
-
-- **OpenTelemetry** is an open-source, vendor-neutral observability framework.
-- Azure Monitor provides an **OpenTelemetry distro** (distribution) that simplifies setup.
-- Package: `Azure.Monitor.OpenTelemetry.AspNetCore` (for ASP.NET Core).
-- This is the **recommended approach for new projects** going forward.
-
-### Key Concepts
-
-- **Traces** (distributed tracing) map to Application Insights requests/dependencies.
-- **Metrics** map to Application Insights custom metrics.
-- **Logs** map to Application Insights traces.
-- The Azure Monitor exporter sends OpenTelemetry data to Application Insights.
-
-### Setup with OpenTelemetry Distro
-
-```csharp
-// In Program.cs
-using Azure.Monitor.OpenTelemetry.AspNetCore;
-
-var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddOpenTelemetry().UseAzureMonitor();
-var app = builder.Build();
+// Left outer join: all requests, with exceptions where they exist
+requests
+| join kind=leftouter (
+    exceptions
+    | project operation_Id, exceptionType = type
+  ) on operation_Id
 ```
 
-### Benefits
+**Join kinds:**
+- `inner` --- only matching rows from both sides
+- `leftouter` --- all left rows, matching right rows (nulls for no match)
+- `rightouter` --- all right rows, matching left rows
+- `fullouter` --- all rows from both sides
+- `leftanti` --- left rows with NO match in right
+- `leftsemi` --- left rows WITH a match in right (no right columns)
 
-- Vendor-neutral instrumentation code.
-- Rich ecosystem of community instrumentation libraries.
-- Future-proof: OpenTelemetry is becoming the industry standard.
-- Still sends data to Application Insights, so all portal features work.
+#### mv-expand --- Expand Arrays
 
-**Exam tip**: Know that `Azure.Monitor.OpenTelemetry.AspNetCore` is the recommended package for new ASP.NET Core projects and that it replaces the classic `Microsoft.ApplicationInsights.AspNetCore` SDK.
+Expand multi-value (array) properties into separate rows:
+
+```kql
+// Expand custom dimensions
+traces
+| extend parsedDimensions = todynamic(customDimensions)
+| mv-expand parsedDimensions
+| project timestamp, message, key = tostring(bag_keys(parsedDimensions)[0])
+
+// Expand an array property
+customEvents
+| extend items = todynamic(customDimensions.Items)
+| mv-expand items
+| project timestamp, name, item = tostring(items)
+```
+
+#### Dynamic Columns and todynamic()
+
+Parse JSON strings into queryable dynamic objects:
+
+```kql
+// Parse custom dimensions
+requests
+| extend parsed = todynamic(customDimensions)
+| extend userId = tostring(parsed.UserId)
+| extend orderAmount = todouble(parsed.OrderAmount)
+| where orderAmount > 100
+| summarize count() by userId
+
+// Access nested JSON
+traces
+| where message contains "order"
+| extend details = todynamic(customDimensions)
+| extend orderId = tostring(details.OrderId)
+| extend status = tostring(details.Status)
+| summarize count() by status
+```
+
+### Advanced Query Patterns
+
+#### Error Rate Over Time
+
+```kql
+requests
+| summarize
+    total = count(),
+    errors = countif(resultCode startswith "5")
+  by bin(timestamp, 5m)
+| extend errorRate = round(100.0 * errors / total, 2)
+| render timechart
+```
+
+#### Slow Dependency Detection
+
+```kql
+dependencies
+| where timestamp > ago(1h)
+| summarize
+    avgDuration = avg(duration),
+    p95Duration = percentile(duration, 95),
+    failureRate = round(100.0 * countif(success == false) / count(), 2)
+  by target, type
+| order by p95Duration desc
+```
+
+#### End-to-End Transaction Trace
+
+```kql
+// Find all telemetry for a specific operation
+let operationId = "abc123";
+union requests, dependencies, exceptions, traces
+| where operation_Id == operationId
+| project timestamp, itemType, name, duration, resultCode, message
+| order by timestamp asc
+```
+
+#### Funnel Analysis (User Journey)
+
+```kql
+let step1 = customEvents | where name == "PageView_Home" | project operation_Id;
+let step2 = customEvents | where name == "PageView_Product" | project operation_Id;
+let step3 = customEvents | where name == "AddToCart" | project operation_Id;
+let step4 = customEvents | where name == "Purchase" | project operation_Id;
+print Step1 = toscalar(step1 | dcount(operation_Id)),
+      Step2 = toscalar(step2 | join kind=inner step1 on operation_Id | dcount(operation_Id)),
+      Step3 = toscalar(step3 | join kind=inner step2 on operation_Id | dcount(operation_Id)),
+      Step4 = toscalar(step4 | join kind=inner step3 on operation_Id | dcount(operation_Id))
+```
+
+---
+
+## 3. Application Insights Tables
+
+### Key Tables
+
+| Table | Content | Common Queries |
+|-------|---------|---------------|
+| `requests` | Incoming HTTP requests | Error rates, slow endpoints, throughput |
+| `dependencies` | Outgoing calls (HTTP, SQL, etc.) | Slow dependencies, failure rates |
+| `exceptions` | Caught and unhandled exceptions | Top exceptions, exception trends |
+| `traces` | Log messages (ILogger, TrackTrace) | Error logs, debug messages |
+| `customEvents` | Application-defined events | User actions, business events |
+| `customMetrics` | Application-defined metrics | Custom counters, gauges |
+| `pageViews` | Browser-side page loads | User journey, page performance |
+| `availabilityResults` | Availability test results | Uptime, response times |
+| `performanceCounters` | Server performance data | CPU, memory, GC |
+| `browserTimings` | Browser-side performance | DOM load, network time |
+
+### Correlation Fields
+
+| Field | Description | Use |
+|-------|-------------|-----|
+| `operation_Id` | Trace ID (shared across a distributed trace) | Join across tables |
+| `operation_ParentId` | Parent span ID | Build call hierarchy |
+| `operation_Name` | Name of the root operation | Group related telemetry |
+| `cloud_RoleName` | Service name | Filter by microservice |
+| `cloud_RoleInstance` | Server instance | Filter by instance |
+
+---
+
+## 4. Live Metrics
+
+- Real-time telemetry with ~1-second latency
+- Displays: request rate, failure rate, dependency rate, exceptions, CPU, memory
+- Supports filtering by specific operations or instances
+- Does **not count against billing** --- data is streamed, not stored
+- Use cases: monitoring live deployments, incident response, validating instrumentation
+- Accessible from the Application Insights resource in the Azure portal
+
+---
+
+## 5. Azure Monitor Workbooks
+
+### What are Workbooks?
+
+Workbooks are interactive reports that combine text, KQL queries, metrics, and parameters into flexible dashboards. They are saved within the Application Insights or Azure Monitor resource.
+
+### Workbook Components
+
+| Component | Description |
+|-----------|-------------|
+| **Text** | Markdown-formatted explanatory text |
+| **Query** | KQL query with visualization (table, chart, grid) |
+| **Metric** | Azure Monitor metric with chart rendering |
+| **Parameter** | Interactive dropdowns, time ranges, text inputs |
+| **Link/Tab** | Navigate between sections or to other Workbooks |
+| **Group** | Container for organizing components |
+
+### Parameters
+
+Parameters make Workbooks interactive:
+
+```
+// Time range parameter --- type: Time range
+// Name: TimeRange
+// Default: Last 24 hours
+
+// Dropdown parameter from KQL query
+// Name: EndpointFilter
+// Type: Query
+// Query:
+requests
+| distinct name
+| order by name asc
+```
+
+Parameters are referenced in queries using curly braces: `{TimeRange:start}`, `{TimeRange:end}`, `{EndpointFilter}`
+
+### Workbook Query Example
+
+```kql
+// Used inside a Workbook with TimeRange and EndpointFilter parameters
+requests
+| where timestamp between ({TimeRange:start} .. {TimeRange:end})
+| where name == "{EndpointFilter}" or "{EndpointFilter}" == "All"
+| summarize
+    requests = count(),
+    failures = countif(resultCode startswith "5"),
+    avgDuration = avg(duration)
+  by bin(timestamp, {TimeRange:grain})
+| render timechart
+```
+
+### Tiles (Grid Visualization)
+
+Workbooks support grid visualizations that act as tiles:
+
+```kql
+// Status tile showing service health
+requests
+| summarize
+    totalRequests = count(),
+    errorRate = round(100.0 * countif(resultCode startswith "5") / count(), 2),
+    avgDuration = round(avg(duration), 0),
+    p95Duration = round(percentile(duration, 95), 0)
+  by cloud_RoleName
+```
+
+Configure the grid with conditional formatting (green/yellow/red based on error rate thresholds).
+
+### Workbook Templates
+
+Azure provides built-in templates:
+- **Failure Analysis** --- top failing requests, exceptions, dependencies
+- **Performance** --- request duration, dependency performance
+- **Usage** --- user sessions, page views, custom events
+- **Availability** --- uptime, response times across regions
+
+---
+
+## 6. Alert Rules
+
+### Alert Rule Types
+
+| Type | Signal Source | Example | Evaluation |
+|------|-------------|---------|-----------|
+| **Metric alert** | Platform/custom metric | CPU > 80% for 5 minutes | Every 1 minute |
+| **Log alert** | KQL query result | Error count > 10 in 5 min | Configurable (1 min - 1 day) |
+| **Activity log alert** | Azure activity log | VM deallocated, deployment failed | Real-time |
+| **Smart detection** | ML anomaly detection | Response time degradation | Automatic |
+
+### Metric Alerts
+
+```bash
+# Create a metric alert for high error rate
+az monitor metrics alert create \
+  --name "HighErrorRate" \
+  --resource-group myRG \
+  --scopes "/subscriptions/.../resourceGroups/myRG/providers/microsoft.insights/components/myAppInsights" \
+  --condition "avg requests/failed > 10" \
+  --window-size 5m \
+  --evaluation-frequency 1m \
+  --severity 2 \
+  --action "/subscriptions/.../resourceGroups/myRG/providers/microsoft.insights/actionGroups/myActionGroup"
+```
+
+**Static vs Dynamic thresholds:**
+- **Static**: Fixed threshold (e.g., > 80%)
+- **Dynamic**: ML-based, adapts to historical patterns --- detects anomalies without manual threshold tuning
+
+### Log Alerts
+
+```bash
+# Create a log alert for exceptions
+az monitor scheduled-query create \
+  --name "HighExceptionRate" \
+  --resource-group myRG \
+  --scopes "/subscriptions/.../resourceGroups/myRG/providers/microsoft.insights/components/myAppInsights" \
+  --condition "count > 10" \
+  --condition-query "exceptions | where timestamp > ago(5m) | summarize count()" \
+  --window-size 5 \
+  --evaluation-frequency 5 \
+  --severity 2 \
+  --action "/subscriptions/.../actionGroups/myActionGroup"
+```
+
+### Activity Log Alerts
+
+```bash
+# Alert when a resource is deleted
+az monitor activity-log alert create \
+  --name "ResourceDeleted" \
+  --resource-group myRG \
+  --scope "/subscriptions/.../resourceGroups/myRG" \
+  --condition category=Administrative and operationName=Microsoft.Resources/deployments/delete \
+  --action-group "/subscriptions/.../actionGroups/myActionGroup"
+```
+
+### Action Groups
+
+Action groups define what happens when an alert fires:
+
+| Action Type | Description |
+|-------------|-------------|
+| **Email/SMS** | Send notifications to specified recipients |
+| **Azure Function** | Invoke a serverless function |
+| **Logic App** | Trigger a Logic App workflow |
+| **Webhook** | Call a custom HTTP endpoint |
+| **ITSM** | Create a ticket in ITSM system |
+| **Automation Runbook** | Run an Azure Automation runbook |
+| **Event Hub** | Stream alerts to Event Hubs |
+
+```bash
+# Create an action group
+az monitor action-group create \
+  --name "CriticalAlerts" \
+  --resource-group myRG \
+  --short-name "Critical" \
+  --action email admin admin@example.com \
+  --action webhook ops-webhook "https://ops.example.com/alerts"
+```
+
+### Alert Severity Levels
+
+| Severity | Name | Use Case |
+|----------|------|----------|
+| 0 | Critical | Service down, data loss |
+| 1 | Error | Significant degradation |
+| 2 | Warning | Potential issue detected |
+| 3 | Informational | Noteworthy but not urgent |
+| 4 | Verbose | Diagnostic information |
+
+---
+
+## 7. Diagnostic Settings
+
+### Exporting Data
+
+Diagnostic settings route platform logs and metrics to destinations:
+
+| Destination | Use Case |
+|-------------|----------|
+| **Log Analytics workspace** | KQL queries, long-term analysis |
+| **Storage account** | Long-term archival, compliance |
+| **Event Hub** | Stream to external systems (SIEM, Splunk) |
+| **Partner solution** | Datadog, Elastic, etc. |
+
+```bash
+# Send App Insights data to a storage account and event hub
+az monitor diagnostic-settings create \
+  --name "export-settings" \
+  --resource "/subscriptions/.../resourceGroups/myRG/providers/microsoft.insights/components/myApp" \
+  --storage-account "/subscriptions/.../storageAccounts/myStorage" \
+  --event-hub-rule "/subscriptions/.../authorizationRules/RootManageSharedAccessKey" \
+  --logs '[{"categoryGroup":"allLogs","enabled":true}]' \
+  --metrics '[{"category":"AllMetrics","enabled":true}]'
+```
+
+---
+
+## 8. Data Retention
+
+| Tier | Default Retention | Maximum |
+|------|------------------|---------|
+| Application Insights | 90 days | 730 days (2 years) |
+| Log Analytics workspace | 30 days | 730 days |
+| Platform metrics | 93 days | 93 days |
+
+- Retention beyond default incurs additional cost
+- Different tables can have different retention periods
+- Use diagnostic settings to archive to storage for compliance beyond 730 days

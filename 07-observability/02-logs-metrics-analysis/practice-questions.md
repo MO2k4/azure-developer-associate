@@ -1,251 +1,199 @@
-# Practice Questions - Application Insights (AZ-204)
+# Practice Questions --- Logs, Metrics, and Analysis
 
-## Question 1: Connection Configuration
+## Question 1 --- KQL Operator for Aggregation
 
-You are developing an ASP.NET Core web application that needs to send telemetry to Application Insights. Which of the following is the **recommended** way to configure the connection?
+You need to calculate the average request duration and 95th percentile per endpoint over the last hour. Which KQL operator should you use?
 
-A. Set the `InstrumentationKey` property in `appsettings.json`
-B. Set the `ConnectionString` property in the `ApplicationInsights` section of `appsettings.json`
-C. Set the `APPINSIGHTS_INSTRUMENTATIONKEY` environment variable
-D. Hard-code the instrumentation key in `Program.cs`
+- A) extend
+- B) project
+- C) summarize
+- D) join
 
-**Answer: B**
+<details>
+<summary>Answer</summary>
 
-The connection string is the recommended approach, replacing the deprecated instrumentation key. Connection strings include the ingestion endpoint, which enables regional ingestion and avoids cross-region data transfer. The recommended configuration key is `ApplicationInsights:ConnectionString` in `appsettings.json` or the `APPLICATIONINSIGHTS_CONNECTION_STRING` environment variable.
+**C) summarize**
 
----
+The `summarize` operator is used for aggregation in KQL. It supports functions like `avg()`, `percentile()`, `count()`, and grouping with `by`. Example: `requests | where timestamp > ago(1h) | summarize avgDuration = avg(duration), p95 = percentile(duration, 95) by name`. `extend` adds columns but does not aggregate. `project` selects columns. `join` combines tables.
 
-## Question 2: Auto-Instrumentation vs SDK
-
-Your team has an existing Java application running on Azure App Service. They want to monitor the application with Application Insights without modifying any code. What should they do?
-
-A. Add the Application Insights SDK NuGet package to the project
-B. Enable Application Insights auto-instrumentation in the Azure portal for the App Service
-C. Install the Application Insights agent on the virtual machine
-D. Add OpenTelemetry dependencies to the application's `pom.xml`
-
-**Answer: B**
-
-Auto-instrumentation (codeless monitoring) is available for Azure App Service for Java, .NET, Node.js, and Python. It can be enabled directly in the Azure portal without any code changes. It automatically collects standard telemetry such as requests, dependencies, and exceptions.
+</details>
 
 ---
 
-## Question 3: Custom Telemetry
+## Question 2 --- Join Kind Selection
 
-You need to track a custom business event every time a user completes a purchase, including the purchase amount and product category. Which `TelemetryClient` method should you use?
+You want to find all requests that did NOT have any associated exceptions. Which join kind should you use?
 
-A. `TrackMetric("Purchase", amount)`
-B. `TrackTrace("Purchase completed")`
-C. `TrackEvent("PurchaseCompleted", properties, metrics)`
-D. `TrackDependency("Purchase", ...)`
+- A) inner
+- B) leftouter
+- C) leftanti
+- D) leftsemi
 
-**Answer: C**
+<details>
+<summary>Answer</summary>
 
-`TrackEvent` is the correct method for tracking custom business events. It supports both custom properties (string key-value pairs like product category) and custom measurements (numeric values like purchase amount). `TrackMetric` is for standalone numeric values without the context of a business event. `TrackTrace` is for diagnostic log messages. `TrackDependency` is for tracking outgoing calls to external services.
+**C) leftanti**
 
----
+`leftanti` returns rows from the left table that have NO matching rows in the right table. This is the correct join for finding requests without exceptions: `requests | join kind=leftanti (exceptions) on operation_Id`. `inner` returns only matching rows. `leftouter` returns all left rows with null-filled right columns where no match exists. `leftsemi` returns left rows that DO have a match.
 
-## Question 4: Availability Tests
-
-Your company requires monitoring of a multi-step business process that involves authentication, searching for a product, and completing a checkout. The deprecated multi-step web test feature was previously used. What is the recommended replacement?
-
-A. Create multiple URL ping tests, one for each step
-B. Use standard availability tests with custom headers
-C. Write a custom test using `TrackAvailability()` hosted in an Azure Function
-D. Use Application Insights Smart Detection
-
-**Answer: C**
-
-Multi-step web tests are deprecated. The recommended replacement for complex, multi-step availability testing is to write custom code that performs the test steps and reports results using `TelemetryClient.TrackAvailability()`. This is commonly hosted in an Azure Function with a Timer trigger. This approach supports authentication, multi-step flows, custom validation logic, and any scenario that the simple URL ping or standard tests cannot cover.
+</details>
 
 ---
 
-## Question 5: KQL Query
+## Question 3 --- mv-expand Usage
 
-You need to find the top 10 slowest API endpoints in the last 24 hours, showing the average response time and request count. Which KQL query is correct?
+You have a `customEvents` table where the `customDimensions` column contains a JSON array property called `Tags`. You need to analyze each tag separately. Which KQL operator should you use?
 
-A.
-```kql
-requests | where timestamp > ago(24h) | order by duration desc | take 10
-```
+- A) extend
+- B) parse
+- C) mv-expand
+- D) project
 
-B.
-```kql
-requests | where timestamp > ago(24h) | summarize avg(duration), count() by name | order by avg_duration desc | take 10
-```
+<details>
+<summary>Answer</summary>
 
-C.
-```kql
-dependencies | where timestamp > ago(24h) | summarize avg(duration), count() by name | order by avg_duration desc | take 10
-```
+**C) mv-expand**
 
-D.
-```kql
-traces | where timestamp > ago(24h) | summarize count() by name | order by count_ desc | take 10
-```
+`mv-expand` (multi-value expand) creates a separate row for each element in an array. First use `extend` to parse the JSON, then `mv-expand` to expand the array: `customEvents | extend tags = todynamic(customDimensions).Tags | mv-expand tags`. This creates one row per tag, allowing per-tag analysis with `summarize`.
 
-**Answer: B**
-
-The `requests` table contains incoming HTTP request data. To find the slowest endpoints, you need to aggregate by endpoint `name`, calculate the average `duration`, and sort descending. Option A shows individual requests rather than aggregated endpoints. Option C queries `dependencies` (outgoing calls), not incoming requests. Option D queries `traces`, which are log messages.
+</details>
 
 ---
 
-## Question 6: Telemetry Initializers
+## Question 4 --- Alert Type Selection
 
-You need to add the application version and environment name to every telemetry item sent to Application Insights. What should you implement?
+You need to create an alert that fires when the number of exceptions in Application Insights exceeds 50 in any 10-minute window. Which alert type should you use?
 
-A. A custom `ITelemetryProcessor`
-B. A custom `ITelemetryInitializer`
-C. A custom `ITelemetryModule`
-D. Override the `TelemetryClient` class
+- A) Metric alert with static threshold
+- B) Log alert with KQL query
+- C) Activity log alert
+- D) Smart detection alert
 
-**Answer: B**
+<details>
+<summary>Answer</summary>
 
-`ITelemetryInitializer` is the correct interface for adding or modifying properties on all telemetry items. Initializers run on every telemetry item before it is sent. `ITelemetryProcessor` is used for filtering or sampling telemetry (deciding whether to send or drop items). `ITelemetryModule` is for collecting specific types of telemetry. You cannot override `TelemetryClient`.
+**B) Log alert with KQL query**
 
----
+A log alert runs a KQL query at a configured frequency and fires when the result meets the condition. The query would be: `exceptions | where timestamp > ago(10m) | summarize count()` with a condition of `count > 50`. Metric alerts work with numeric metrics, not log data. Activity log alerts monitor resource lifecycle events. Smart detection is automatic and not configurable for specific thresholds.
 
-## Question 7: Sampling
-
-Your Application Insights resource is receiving too much telemetry, increasing costs. You want to reduce the volume while ensuring that exceptions are never dropped. Which sampling approach should you configure?
-
-A. Ingestion sampling set to 50% in the Azure portal
-B. Adaptive sampling with exceptions excluded from sampling
-C. Fixed-rate sampling at 25%
-D. Disable telemetry collection for all non-exception types
-
-**Answer: B**
-
-Adaptive sampling can be configured to exclude specific telemetry types from sampling. By setting `excludedTypes: "Exception"`, exceptions will never be sampled (all exceptions are always sent), while other telemetry types are subject to adaptive sampling. Ingestion sampling (A) cannot selectively exclude types. Fixed-rate sampling (C) alone does not exclude exceptions. Option D would lose valuable monitoring data.
-
-Configuration example:
-```csharp
-builder.Services.Configure<TelemetryConfiguration>(config =>
-{
-    var chainBuilder = config.DefaultTelemetrySink.TelemetryProcessorChainBuilder;
-    chainBuilder.UseAdaptiveSampling(
-        maxTelemetryItemsPerSecond: 5,
-        excludedTypes: "Exception");
-    chainBuilder.Build();
-});
-```
+</details>
 
 ---
 
-## Question 8: Distributed Tracing
+## Question 5 --- Dynamic Threshold
 
-In a microservices architecture, you notice that requests spanning multiple services are not being correlated in Application Insights. What should you verify?
+You want to create a metric alert for CPU usage, but the normal baseline varies significantly by time of day. What should you configure?
 
-A. All services are using the same instrumentation key
-B. All services are using W3C TraceContext headers and the `operation_Id` is propagated
-C. All services are in the same Azure region
-D. All services are using the same Log Analytics workspace
+- A) Static threshold set to 80%
+- B) Dynamic threshold
+- C) Log alert with a KQL query comparing to historical averages
+- D) Smart detection
 
-**Answer: B**
+<details>
+<summary>Answer</summary>
 
-Distributed tracing relies on correlation headers being propagated between services. Application Insights uses the W3C TraceContext standard, which propagates the `traceparent` header containing the trace ID. The trace ID becomes the `operation_Id` in Application Insights, correlating all telemetry across services. While using the same workspace (D) helps with querying, it is not required for correlation. The same instrumentation key (A) is not required -- services can use different Application Insights resources as long as correlation headers are propagated.
+**B) Dynamic threshold**
 
----
+Dynamic thresholds use machine learning to learn the metric's historical pattern and detect anomalies relative to that pattern. This handles time-of-day variation without manual threshold tuning. A static threshold would either miss anomalies during low-activity periods or fire false positives during peak periods. Smart detection works on Application Insights data, not generic platform metrics like CPU.
 
-## Question 9: Alert Types
-
-You need to create an alert that triggers when the number of HTTP 500 errors exceeds 20 in a 15-minute window. The alert should use a KQL query against Application Insights data. Which alert type should you create?
-
-A. Metric alert
-B. Log alert
-C. Activity log alert
-D. Smart detection alert
-
-**Answer: B**
-
-Log alerts are based on KQL queries run against Log Analytics / Application Insights data. They are the correct choice when you need custom query logic such as filtering by specific status codes and counting results over a time window. Metric alerts (A) work on pre-defined metrics, not custom KQL queries. Activity log alerts (C) trigger on Azure resource management events, not application telemetry. Smart detection (D) is automatic and cannot be customized with specific thresholds.
+</details>
 
 ---
 
-## Question 10: Application Map
+## Question 6 --- Workbook Parameters
 
-Your Application Map shows a component labeled "Unknown" making calls to your database. What should you do to properly identify this component?
+You are building an Azure Monitor Workbook that allows users to filter data by time range and specific endpoint. What Workbook feature should you use?
 
-A. Set the `InstrumentationKey` property on all telemetry items
-B. Configure the `cloud_RoleName` property using a telemetry initializer
-C. Enable auto-instrumentation on the database
-D. Add a dependency tracking module
+- A) Variables
+- B) Parameters
+- C) Filters
+- D) Bookmarks
 
-**Answer: B**
+<details>
+<summary>Answer</summary>
 
-Application Map identifies components by the `cloud_RoleName` property. When this is not set, the component appears as "Unknown." The correct fix is to create a telemetry initializer that sets `telemetry.Context.Cloud.RoleName` to a meaningful name for each service/component.
+**B) Parameters**
 
----
+Workbook parameters provide interactive controls (time range pickers, dropdowns, text inputs) that users can change to filter the displayed data. Parameters are referenced in KQL queries using curly braces: `{TimeRange:start}`, `{EndpointFilter}`. Variables, Filters, and Bookmarks are not Workbook component types.
 
-## Question 11: Telemetry Processors
-
-You notice that health check endpoint requests (`/health`) are generating a large volume of telemetry in Application Insights. You want to exclude these requests from being sent. What should you implement?
-
-A. A telemetry initializer that sets the health check URL
-B. A telemetry processor that filters out requests to `/health`
-C. A KQL query that excludes health checks
-D. Disable the health check endpoint
-
-**Answer: B**
-
-`ITelemetryProcessor` is the correct mechanism for filtering (dropping) telemetry items before they are sent. By implementing a processor that checks if the request URL matches `/health` and not calling `_next.Process(item)`, those items are discarded. A telemetry initializer (A) cannot drop items, only modify them. A KQL query (C) would filter at query time but the data would still be ingested and billed. Disabling the health check (D) would remove an important operational feature.
+</details>
 
 ---
 
-## Question 12: Live Metrics
+## Question 7 --- Distributed Trace Query
 
-Which of the following statements about Application Insights Live Metrics is TRUE?
+You need to find all telemetry items (requests, dependencies, exceptions, traces) associated with a specific distributed operation. Which KQL approach should you use?
 
-A. Live Metrics data is stored and available for historical queries
-B. Live Metrics incurs additional charges based on data volume
-C. Live Metrics shows real-time data with approximately 1-second latency and does not incur data charges
-D. Live Metrics requires the Application Insights SDK and cannot work with auto-instrumentation
+- A) Query the `requests` table and filter by `name`
+- B) Use `union` across tables and filter by `operation_Id`
+- C) Use `join` on the `timestamp` column
+- D) Query the `traces` table which contains all telemetry types
 
-**Answer: C**
+<details>
+<summary>Answer</summary>
 
-Live Metrics provides a real-time view of application telemetry with approximately 1-second latency. The data shown in Live Metrics is **not** stored (it is streaming-only) and does **not** count against billing. Live Metrics works with both SDK-based instrumentation and auto-instrumentation.
+**B) Use `union` across tables and filter by `operation_Id`**
 
----
+The `operation_Id` field is the distributed trace ID shared across all telemetry types. Using `union requests, dependencies, exceptions, traces | where operation_Id == "abc123"` retrieves all correlated telemetry. Filtering by `name` would miss dependencies and exceptions. Joining on `timestamp` would produce incorrect results. The `traces` table contains only log messages, not all telemetry.
 
-## Question 13: Data Retention
-
-Your organization requires that Application Insights data be retained for 1 year. Your Application Insights resource is workspace-based. How should you configure this?
-
-A. Set the retention period in the Application Insights resource settings to 365 days
-B. Set the retention period in the underlying Log Analytics workspace to 365 days
-C. Configure continuous export to Azure Blob Storage with a 365-day retention policy
-D. This is not possible; the maximum retention is 90 days
-
-**Answer: B**
-
-For workspace-based Application Insights resources, data retention is configured at the Log Analytics workspace level. The default is 90 days, but it can be extended up to 730 days (2 years). Retention beyond 90 days incurs additional costs. The setting is found on the Log Analytics workspace, not on the Application Insights resource itself.
+</details>
 
 ---
 
-## Question 14: OpenTelemetry
+## Question 8 --- Action Group Configuration
 
-You are starting a new ASP.NET Core project and want to use the recommended approach for Application Insights instrumentation. Which NuGet package should you use?
+You create an alert rule for high error rates. When the alert fires, you need to: (1) send an email to the ops team, (2) trigger an Azure Function to create a Jira ticket, and (3) post to a Slack webhook. How many action groups do you need?
 
-A. `Microsoft.ApplicationInsights`
-B. `Microsoft.ApplicationInsights.AspNetCore`
-C. `Azure.Monitor.OpenTelemetry.AspNetCore`
-D. `OpenTelemetry.Exporter.AzureMonitor`
+- A) Three action groups (one per action)
+- B) One action group with three actions
+- C) One action group per action type (email, function, webhook)
+- D) Action groups only support one action type
 
-**Answer: C**
+<details>
+<summary>Answer</summary>
 
-`Azure.Monitor.OpenTelemetry.AspNetCore` is the Azure Monitor OpenTelemetry distro and is the **recommended** package for new ASP.NET Core projects. It provides vendor-neutral OpenTelemetry instrumentation with Azure Monitor as the backend. It replaces the classic `Microsoft.ApplicationInsights.AspNetCore` SDK. The setup is: `builder.Services.AddOpenTelemetry().UseAzureMonitor();`
+**B) One action group with three actions**
+
+A single action group can contain multiple actions of different types. You can configure email, Azure Function, and webhook actions within one action group and associate it with the alert rule. Action groups support multiple action types simultaneously and are reusable across alert rules.
+
+</details>
 
 ---
 
-## Question 15: Flushing Telemetry
+## Question 9 --- Live Metrics Billing
 
-You are writing an Azure Function that processes a message and tracks a custom event with Application Insights. The function exits immediately after tracking the event. You notice that the custom event sometimes does not appear in Application Insights. What is the most likely cause and fix?
+Your team uses Live Metrics extensively during deployments to monitor real-time request rates and errors. How does this affect your Application Insights costs?
 
-A. The instrumentation key is incorrect; verify the connection string
-B. The telemetry is being sampled; disable sampling
-C. The telemetry buffer has not been flushed before the function exits; call `TelemetryClient.Flush()` and add a brief delay
-D. Custom events are not supported in Azure Functions
+- A) Live Metrics data is billed at standard ingestion rates
+- B) Live Metrics data is not stored and does not count against billing
+- C) Live Metrics data is billed at a reduced rate
+- D) Live Metrics are only available on Premium workspaces
 
-**Answer: C**
+<details>
+<summary>Answer</summary>
 
-Application Insights SDK buffers telemetry and sends it in batches. In short-lived processes like Azure Functions, the process may exit before the buffer is flushed. The fix is to call `_telemetryClient.Flush()` after tracking telemetry, followed by a brief delay (e.g., `Task.Delay(TimeSpan.FromSeconds(5)).Wait()`) to allow the flush to complete. This is a common pattern in Azure Functions, console applications, and any short-lived process.
+**B) Live Metrics data is not stored and does not count against billing**
+
+Live Metrics streams data in real-time (~1-second latency) without storing it. Since the data is not ingested into the Log Analytics workspace, there is no billing impact. This makes it ideal for real-time monitoring during deployments and incidents. Live Metrics is available on all Application Insights resources regardless of workspace tier.
+
+</details>
+
+---
+
+## Question 10 --- Data Retention
+
+Your compliance team requires Application Insights data to be retained for 2 years. What is the maximum retention period configurable in Application Insights?
+
+- A) 90 days
+- B) 365 days
+- C) 730 days (2 years)
+- D) Unlimited
+
+<details>
+<summary>Answer</summary>
+
+**C) 730 days (2 years)**
+
+Workspace-based Application Insights resources can retain data for up to 730 days (2 years) by configuring the retention setting on the Log Analytics workspace. The default is 90 days. Retention beyond 90 days incurs additional costs. For longer retention, use diagnostic settings to export data to a storage account.
+
+</details>

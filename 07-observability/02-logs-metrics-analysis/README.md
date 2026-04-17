@@ -1,65 +1,38 @@
 # Logs, Metrics, and Analysis
 
-## Learning Path 7: Observability
+## Overview
 
-> **Note:** This content is migrated from the AZ-204 Application Insights module. It will be reshaped to focus on Azure Monitor as the analysis backend for OpenTelemetry data in a later chunk.
+Azure Monitor provides a unified platform for collecting, analyzing, and acting on telemetry data. This topic focuses on the query and analysis side --- KQL (Kusto Query Language) for deep log analysis, Azure Monitor Workbooks for interactive dashboards, and alert rules for proactive monitoring. The instrumentation side (how telemetry gets into Azure Monitor) is covered in the OpenTelemetry topic.
 
-### Overview
+## Learning Objectives
 
-This module covers Azure Monitor and Application Insights -- the core observability platform for Azure-hosted applications. As an Azure Developer, you must know how to instrument applications, configure monitoring, query telemetry data, set up alerts, and diagnose performance issues.
+After completing this topic, you will be able to:
 
-Application Insights is a feature of Azure Monitor that provides application performance management (APM) for live web applications. It supports .NET, Java, Node.js, Python, and JavaScript, offering deep diagnostics and analytics capabilities.
+- Write advanced KQL queries using summarize, render, join, mv-expand, and dynamic column parsing
+- Create Azure Monitor Workbooks with parameters, tiles, and linked queries
+- Configure alert rules (metric, log, activity log) with action groups
+- Query Application Insights data across requests, dependencies, exceptions, and traces tables
+- Use Live Metrics for real-time monitoring during deployments and incidents
+- Design monitoring strategies that combine metrics (fast, cheap) with logs (rich, queryable)
 
-### Learning Objectives
+## Exam Relevance (AI-200)
 
-After studying this module, you should be able to:
+- **Medium-high weight** --- KQL queries appear in code-based exam questions
+- Expect questions on KQL operators (summarize, join, mv-expand), alert rule configuration, and Workbook features
+- Know the difference between metric alerts, log alerts, and activity log alerts
 
-- Describe Azure Monitor and its key components (metrics, logs, alerts, workbooks)
-- Configure Application Insights for an application using auto-instrumentation or SDK-based approaches
-- Instrument code with the Application Insights SDK to track custom telemetry
-- Use connection strings to connect to Application Insights resources
-- Differentiate telemetry types: requests, dependencies, exceptions, traces, page views, custom events, custom metrics
-- Configure and interpret availability tests
-- Create and manage alert rules (metric, log, activity log, smart detection)
-- Write KQL queries to analyze Application Insights telemetry
-- Understand distributed tracing concepts including W3C TraceContext and operation IDs
-- Configure sampling strategies (adaptive, fixed-rate, ingestion)
-- Describe the role of Profiler and Snapshot Debugger
-- Integrate OpenTelemetry with Azure Monitor
+## Prerequisites
 
-### Exam Relevance
+- Azure subscription with Application Insights resource (workspace-based)
+- Familiarity with Application Insights telemetry types
+- Basic understanding of monitoring concepts
 
-This topic falls under **"Monitor, troubleshoot, and optimize Azure solutions (5-10%)"**, specifically:
-
-- **Implement Azure Monitor Application Insights**
-  - Configure and use Application Insights
-  - Instrument an app for monitoring
-  - Analyze and troubleshoot by using Application Insights
-
-Key areas that frequently appear on the AZ-204 exam:
-- Setting up Application Insights with connection strings
-- Choosing between auto-instrumentation and SDK-based instrumentation
-- Writing custom telemetry with TelemetryClient
-- Availability test types and configuration
-- KQL queries against Application Insights tables
-- Sampling strategies and their trade-offs
-
-### Microsoft Learn Reference
-
-- [Monitor app performance](https://learn.microsoft.com/en-us/training/modules/monitor-app-performance/)
-- [Application Insights overview](https://learn.microsoft.com/en-us/azure/azure-monitor/app/app-insights-overview)
-- [Application Insights for ASP.NET Core](https://learn.microsoft.com/en-us/azure/azure-monitor/app/asp-net-core)
-- [Application Insights API for custom events and metrics](https://learn.microsoft.com/en-us/azure/azure-monitor/app/api-custom-events-metrics)
-- [Log queries in Azure Monitor](https://learn.microsoft.com/en-us/azure/azure-monitor/logs/log-query-overview)
-
-### Study Materials in This Module
+## Files in This Topic
 
 | File | Description |
 |------|-------------|
-| [notes.md](notes.md) | Comprehensive study notes |
-| [code-examples/instrumentation.cs](code-examples/instrumentation.cs) | C# SDK instrumentation examples |
-| [code-examples/availability-tests.cs](code-examples/availability-tests.cs) | Availability test and alert rule examples |
-| [code-examples/kql-queries.md](code-examples/kql-queries.md) | KQL query reference |
-| [practice-questions.md](practice-questions.md) | 15 exam-style practice questions |
-| [hands-on-lab.md](hands-on-lab.md) | Step-by-step lab exercises |
-| [cheat-sheet.md](cheat-sheet.md) | Quick reference for exam day |
+| [notes.md](notes.md) | Comprehensive study notes on KQL, Workbooks, and alerting |
+| [cheat-sheet.md](cheat-sheet.md) | KQL operator reference, alert configuration, Workbook patterns |
+| [practice-questions.md](practice-questions.md) | 10 multiple-choice questions with detailed explanations |
+| [hands-on-lab.md](hands-on-lab.md) | Step-by-step labs for KQL queries and alert configuration |
+| [code-examples/](code-examples/) | KQL query examples for common analysis scenarios |

@@ -1,0 +1,124 @@
+// KqlQueries.kql
+// Common KQL query patterns for Application Insights analysis
+
+// ===== ERROR ANALYSIS =====
+
+// Error rate over time (5-minute buckets)
+requests
+| where timestamp > ago(24h)
+| summarize
+    total = count(),
+    errors = countif(resultCode startswith "5"),
+    errorRate = round(100.0 * countif(resultCode startswith "5") / count(), 2)
+  by bin(timestamp, 5m)
+| render timechart
+
+// Top exceptions by type
+exceptions
+| where timestamp > ago(24h)
+| summarize count() by type, outerMessage
+| top 10 by count_
+| render barchart
+
+// Exceptions correlated with requests
+requests
+| where resultCode startswith "5"
+| join kind=inner (
+    exceptions
+    | project operation_Id, exceptionType = type, message = outerMessage
+  ) on operation_Id
+| summarize exceptionCount = count() by name, exceptionType
+| order by exceptionCount desc
+
+
+// ===== PERFORMANCE ANALYSIS =====
+
+// Slow endpoints (p95 > 2 seconds)
+requests
+| where timestamp > ago(1h)
+| summarize
+    avgDuration = avg(duration),
+    p95Duration = percentile(duration, 95),
+    requestCount = count()
+  by name
+| where p95Duration > 2000
+| order by p95Duration desc
+
+// Dependency performance breakdown
+dependencies
+| where timestamp > ago(1h)
+| summarize
+    avgDuration = avg(duration),
+    p95Duration = percentile(duration, 95),
+    failureRate = round(100.0 * countif(success == false) / count(), 2),
+    callCount = count()
+  by target, type
+| order by p95Duration desc
+
+
+// ===== DISTRIBUTED TRACING =====
+
+// End-to-end trace for a specific operation
+let traceId = "INSERT_OPERATION_ID_HERE";
+union requests, dependencies, exceptions, traces
+| where operation_Id == traceId
+| project timestamp, itemType, name, duration, resultCode, message
+| order by timestamp asc
+
+// Service dependency map (which services call which)
+dependencies
+| where timestamp > ago(1h)
+| summarize callCount = count(), avgDuration = avg(duration) by cloud_RoleName, target
+| order by callCount desc
+
+
+// ===== CUSTOM DIMENSIONS =====
+
+// Parse JSON custom dimensions
+traces
+| where timestamp > ago(1h)
+| extend parsed = todynamic(customDimensions)
+| extend userId = tostring(parsed.UserId)
+| extend orderId = tostring(parsed.OrderId)
+| where isnotempty(orderId)
+| project timestamp, message, userId, orderId
+
+// mv-expand array properties
+customEvents
+| where timestamp > ago(24h)
+| extend tags = todynamic(customDimensions).Tags
+| where isnotempty(tags)
+| mv-expand tag = tags
+| summarize count() by tostring(tag)
+| top 20 by count_
+
+
+// ===== WORKBOOK QUERIES (with parameters) =====
+
+// Request overview (use with TimeRange and Endpoint parameters)
+// Replace {TimeRange:start}, {TimeRange:end}, {Endpoint} with actual values when running standalone
+requests
+| where timestamp > ago(24h)  // Replace with: between ({TimeRange:start} .. {TimeRange:end})
+| summarize
+    requests = count(),
+    failures = countif(resultCode startswith "5"),
+    avgDuration = round(avg(duration), 0),
+    p95Duration = round(percentile(duration, 95), 0)
+  by bin(timestamp, 1h)  // Replace with: bin(timestamp, {TimeRange:grain})
+| render timechart
+
+
+// ===== AVAILABILITY AND HEALTH =====
+
+// Service health summary by role
+requests
+| where timestamp > ago(1h)
+| summarize
+    totalRequests = count(),
+    errorRate = round(100.0 * countif(resultCode startswith "5") / count(), 2),
+    avgDuration = round(avg(duration), 0)
+  by cloud_RoleName
+| extend status = case(
+    errorRate > 5, "Critical",
+    errorRate > 1, "Warning",
+    "Healthy")
