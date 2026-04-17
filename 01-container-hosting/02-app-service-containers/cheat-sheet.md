@@ -1,4 +1,4 @@
-# Cheat Sheet: Azure App Service Web Apps
+# Cheat Sheet: Azure App Service Containers
 
 ## App Service Plan Tier Comparison
 
@@ -20,253 +20,135 @@
 
 ## Key CLI Commands
 
-### Create and Manage
+### Create Container App
 
 ```bash
-# Create plan and app
+# Create Linux plan for containers
 az appservice plan create -n <plan> -g <rg> --sku S1 --is-linux
-az webapp create -n <app> -g <rg> --plan <plan> --runtime "DOTNET:8.0"
 
-# List runtimes
-az webapp list-runtimes --os-type linux
+# Create web app from Docker Hub image
+az webapp create -n <app> -g <rg> --plan <plan> \
+  --deployment-container-image-name nginx:latest
 
-# Scale up (change tier)
-az appservice plan update -n <plan> -g <rg> --sku P1V2
-
-# Scale out (manual instance count)
-az appservice plan update -n <plan> -g <rg> --number-of-workers 3
+# Create web app from ACR image
+az webapp create -n <app> -g <rg> --plan <plan> \
+  --deployment-container-image-name <acr>.azurecr.io/<image>:<tag>
 ```
 
-### Configuration
+### Container Configuration
 
 ```bash
-# App settings
-az webapp config appsettings set -n <app> -g <rg> --settings KEY=VALUE
-az webapp config appsettings set -n <app> -g <rg> --slot-settings KEY=VALUE  # sticky
+# Set container image and registry
+az webapp config container set -n <app> -g <rg> \
+  --docker-custom-image-name <acr>.azurecr.io/<image>:<tag> \
+  --docker-registry-server-url https://<acr>.azurecr.io \
+  --docker-registry-server-user <username> \
+  --docker-registry-server-password <password>
 
-# Connection strings
-az webapp config connection-string set -n <app> -g <rg> --connection-string-type SQLAzure --settings NAME="value"
+# Set container image with managed identity (no credentials needed)
+az webapp config container set -n <app> -g <rg> \
+  --docker-custom-image-name <acr>.azurecr.io/<image>:<tag> \
+  --docker-registry-server-url https://<acr>.azurecr.io
 
-# General config
-az webapp config set -n <app> -g <rg> --always-on true --min-tls-version 1.2
-az webapp update -n <app> -g <rg> --https-only true
+# Show current container config
+az webapp config container show -n <app> -g <rg>
+
+# Delete container config (revert to non-container)
+az webapp config container delete -n <app> -g <rg>
 ```
 
-### Deployment
+### Container-Specific App Settings
 
 ```bash
-# ZIP deploy
-az webapp deploy -n <app> -g <rg> --src-path app.zip --type zip
+# Set the port the container listens on
+az webapp config appsettings set -n <app> -g <rg> --settings WEBSITES_PORT=3000
 
-# Local Git
-az webapp deployment source config-local-git -n <app> -g <rg>
+# Enable persistent storage for /home
+az webapp config appsettings set -n <app> -g <rg> --settings WEBSITES_ENABLE_APP_SERVICE_STORAGE=true
 
-# Run from package
-az webapp config appsettings set -n <app> -g <rg> --settings WEBSITE_RUN_FROM_PACKAGE="1"
+# Set container startup time limit (seconds)
+az webapp config appsettings set -n <app> -g <rg> --settings WEBSITES_CONTAINER_START_TIME_LIMIT=600
+
+# Pull images over VNet
+az webapp config appsettings set -n <app> -g <rg> --settings WEBSITE_PULL_IMAGE_OVER_VNET=true
 ```
 
-### Slots
+### Multi-Container (Docker Compose)
 
 ```bash
-# Create slot
-az webapp deployment slot create -n <app> -g <rg> --slot staging
+# Create multi-container app from Docker Compose file
+az webapp create -n <app> -g <rg> --plan <plan> \
+  --multicontainer-config-type compose \
+  --multicontainer-config-file docker-compose.yml
 
-# Swap
-az webapp deployment slot swap -n <app> -g <rg> --slot staging --target-slot production
-
-# Swap with preview
-az webapp deployment slot swap -n <app> -g <rg> --slot staging --action preview
-az webapp deployment slot swap -n <app> -g <rg> --slot staging --action swap    # complete
-az webapp deployment slot swap -n <app> -g <rg> --slot staging --action reset   # cancel
-
-# Traffic routing
-az webapp traffic-routing set -n <app> -g <rg> --distribution staging=20
-az webapp traffic-routing clear -n <app> -g <rg>
+# Update the Compose configuration
+az webapp config container set -n <app> -g <rg> \
+  --multicontainer-config-type compose \
+  --multicontainer-config-file docker-compose.yml
 ```
 
-### Autoscale
+### ACR Integration
 
 ```bash
-# Create autoscale setting
-az monitor autoscale create --name <name> -g <rg> --resource <plan> \
-  --resource-type Microsoft.Web/serverFarms --min-count 1 --max-count 10 --count 2
+# Assign managed identity and grant ACR pull
+az webapp identity assign -n <app> -g <rg>
+az role assignment create --assignee <principal-id> --role AcrPull --scope <acr-resource-id>
 
-# Add rules
-az monitor autoscale rule create -g <rg> --autoscale-name <name> \
-  --condition "CpuPercentage > 70 avg 10m" --scale out 1
-az monitor autoscale rule create -g <rg> --autoscale-name <name> \
-  --condition "CpuPercentage < 30 avg 10m" --scale in 1
+# Enable continuous deployment (ACR webhook)
+az webapp deployment container config -n <app> -g <rg> --enable-cd true
+
+# Show the webhook URL for ACR registration
+az webapp deployment container show-cd-url -n <app> -g <rg>
 ```
 
-### Logging
+### Container Logging
 
 ```bash
-# Enable logging
-az webapp log config -n <app> -g <rg> --application-logging filesystem --level information
+# Enable container logging
+az webapp log config -n <app> -g <rg> --docker-container-logging filesystem
 
-# Stream logs
+# Stream container logs
 az webapp log tail -n <app> -g <rg>
 
-# Download logs
+# Download container logs
 az webapp log download -n <app> -g <rg> --log-file logs.zip
 ```
 
 ---
 
-## Slot Swap: What Swaps vs What Stays
+## Container-Specific App Settings Reference
 
-### Settings That SWAP (travel with the app)
-
-- App settings (non-slot-specific)
-- Connection strings (non-slot-specific)
-- Handler mappings
-- Public certificates
-- WebJobs content
-- Hybrid connections
-- Service endpoints
-- Azure CDN
-- Virtual network integration
-- Managed identities
-
-### Settings That STAY (sticky to the slot)
-
-- Publishing endpoints
-- Custom domain names
-- Non-public certificates and TLS/SSL bindings
-- Scale settings (instance count)
-- IP restrictions
-- Always On setting
-- Diagnostic settings
-- CORS
-- WebJobs schedulers
-- Path mappings
-- Settings marked as "deployment slot setting"
-
-**Mnemonic:** Settings about "what the app IS" swap. Settings about "where the slot lives" stay.
+| Setting | Purpose | Default |
+|---------|---------|---------|
+| `WEBSITES_PORT` | Port the container listens on | 80 / 8080 (auto-detected) |
+| `DOCKER_REGISTRY_SERVER_URL` | Registry URL | - |
+| `DOCKER_REGISTRY_SERVER_USERNAME` | Registry username | - |
+| `DOCKER_REGISTRY_SERVER_PASSWORD` | Registry password | - |
+| `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | Persist `/home` across restarts | `false` |
+| `WEBSITES_CONTAINER_START_TIME_LIMIT` | Max seconds for container startup | ~230 |
+| `DOCKER_CUSTOM_IMAGE_NAME` | Container image name | - |
+| `WEBSITE_PULL_IMAGE_OVER_VNET` | Pull images via VNet integration | `false` |
 
 ---
 
-## Autoscale Rules Quick Reference
+## Exam Gotchas (Container Focus)
 
-### Rule Logic
+1. **`WEBSITES_PORT` is required when the container does not listen on 80 or 8080.** App Service cannot auto-detect non-standard ports.
 
-- **Scale OUT:** Triggers when **ANY** rule condition is met (OR logic)
-- **Scale IN:** Triggers only when **ALL** rule conditions are met (AND logic)
+2. **Multi-container (Docker Compose) is Linux-only.** Windows containers support single-container mode only.
 
-### Flapping Prevention
+3. **Managed identity is the recommended auth method for ACR.** Avoid storing registry credentials in app settings when possible.
 
-- Autoscale calculates: "If I scale in, would the metric immediately trigger scale out?"
-- If yes, the scale-in is **skipped**
-- Best practice: Use different thresholds (e.g., out at 70%, in at 30%)
+4. **`DOCKER_REGISTRY_SERVER_*` settings are not needed with managed identity.** Only `DOCKER_CUSTOM_IMAGE_NAME` and the registry URL are required.
 
-### Cool-Down Period
+5. **Container startup timeout is configurable** via `WEBSITES_CONTAINER_START_TIME_LIMIT`. If the container does not respond within this period, App Service restarts it.
 
-- Default: 5 minutes
-- No scaling occurs during cool-down
-- Applies after each scale action independently
+6. **ACR webhook enables continuous deployment.** When a new image is pushed to ACR, the webhook triggers App Service to pull the latest image.
 
-### Common Metric Patterns
+7. **Container logs are accessed via the Docker log stream**, not the standard application logging. Enable with `--docker-container-logging filesystem`.
 
-| Metric | Good For | Typical Out/In |
-|--------|----------|----------------|
-| CpuPercentage | CPU-bound workloads | Out > 70%, In < 30% |
-| MemoryPercentage | Memory-intensive apps | Out > 80%, In < 50% |
-| HttpQueueLength | Web traffic spikes | Out > 100, In < 10 |
-| DiskQueueLength | I/O-bound workloads | Out > 50, In < 10 |
+8. **Windows and Linux apps cannot share an App Service plan.** Container apps on Linux require a Linux plan.
 
-### Profile Priority
+9. **All apps in a plan share the same resources.** Scaling the plan affects all container apps. Isolate resource-intensive containers in their own plan.
 
-1. **Fixed-date profiles** (highest priority - date range match)
-2. **Recurring profiles** (day/time match)
-3. **Default profile** (always applies as fallback)
-
----
-
-## Authentication (Easy Auth) Quick Reference
-
-### Authentication Flow Comparison
-
-| | Server-Directed | Client-Directed |
-|---|---|---|
-| **Use for** | Browser apps | Mobile/SPA/API |
-| **How it starts** | Redirect to `/.auth/login/<provider>` | Client gets token from provider SDK |
-| **Token exchange** | Provider callback to App Service | Client POSTs token to `/.auth/login/<provider>` |
-| **Session** | Cookie (`AppServiceAuthSession`) | Token in `X-ZUMO-AUTH` header |
-
-### Useful Endpoints
-
-| Endpoint | Purpose |
-|----------|---------|
-| `/.auth/login/<provider>` | Initiate login |
-| `/.auth/login/<provider>/callback` | Provider callback (server flow) |
-| `/.auth/logout` | Log out |
-| `/.auth/me` | Get current user claims (JSON) |
-| `/.auth/refresh` | Refresh authentication token |
-
-### Key Headers (Server-Side Access)
-
-| Header | Content |
-|--------|---------|
-| `X-MS-CLIENT-PRINCIPAL-NAME` | User display name |
-| `X-MS-CLIENT-PRINCIPAL-ID` | User unique ID |
-| `X-MS-CLIENT-PRINCIPAL-IDP` | Identity provider name |
-| `X-MS-CLIENT-PRINCIPAL` | Base64 JSON with all claims |
-| `X-MS-TOKEN-AAD-ACCESS-TOKEN` | AAD access token |
-| `X-MS-TOKEN-AAD-ID-TOKEN` | AAD ID token |
-| `X-ARR-ClientCert` | Client certificate (mutual TLS) |
-
----
-
-## Connection String Environment Variable Prefixes
-
-| Type | Prefix |
-|------|--------|
-| SQL Server | `SQLCONNSTR_` |
-| SQL Azure | `SQLAZURECONNSTR_` |
-| MySQL | `MYSQLCONNSTR_` |
-| PostgreSQL | `POSTGRESQLCONNSTR_` |
-| Custom | `CUSTOMCONNSTR_` |
-
----
-
-## Exam Gotchas
-
-1. **Slots require Standard tier or higher.** Basic tier supports SSL but NOT slots or autoscale.
-
-2. **Auto swap is Windows-only.** On Linux, automate swaps via CI/CD pipelines.
-
-3. **File system logging auto-disables after 12 hours** on Windows. Use Blob Storage for persistent logging.
-
-4. **`WEBSITE_RUN_FROM_PACKAGE=1` makes wwwroot read-only.** Apps needing file writes must use `/tmp` or external storage.
-
-5. **Autoscale rules: ANY triggers scale-out, ALL must agree for scale-in.** This favors availability over cost savings.
-
-6. **Settings override appsettings.json.** Azure portal app settings take precedence over configuration files.
-
-7. **Swap is a routing change, not a file copy.** The code stays on the VMs; only the routing rules change.
-
-8. **During swap, target slot settings are applied to the source slot FIRST.** The staging slot restarts with production config before the actual swap occurs.
-
-9. **Windows and Linux apps cannot share an App Service plan.** They require separate plans.
-
-10. **Hybrid Connections are NOT available in Isolated tier.** ASE uses its own VNet-based networking.
-
-11. **VNet Integration is outbound only.** Use Private Endpoints for inbound private access.
-
-12. **Easy Auth runs before your code.** It handles authentication at the platform level without requiring SDK changes.
-
-13. **Managed certificates are free but do not support wildcard domains** or export. Use App Service Certificates or uploaded certificates for wildcards.
-
-14. **ARR affinity should be OFF for stateless apps.** It improves performance by allowing requests to go to any instance.
-
-15. **All apps in a plan share the same resources.** Scaling the plan affects all apps. Isolate resource-hungry apps in their own plan.
-
-16. **Outbound IPs change when you change pricing tiers.** The `possibleOutboundIpAddresses` property lists all possible IPs across tiers.
-
-17. **Client certificates are passed via the `X-ARR-ClientCert` header**, not via standard TLS negotiation at the app level. The platform handles TLS termination.
-
-18. **Web server logging is Windows-only.** Linux apps only support application logging.
-
-19. **Traffic routing uses cookie-based pinning** (`x-ms-routing-name`), not round-robin or geographic distribution.
-
-20. **Cool-down period prevents rapid oscillation.** Default is 5 minutes. During cool-down, no scaling occurs regardless of metric values.
+10. **Docker Compose in App Service has limited feature support.** `build`, `depends_on`, `networks`, and `secrets` directives are not supported.

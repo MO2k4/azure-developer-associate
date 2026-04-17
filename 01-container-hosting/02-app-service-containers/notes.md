@@ -1,4 +1,4 @@
-# Azure App Service Web Apps - Comprehensive Study Notes
+# Azure App Service Containers - Study Notes
 
 ## 1. App Service Plans
 
@@ -33,82 +33,85 @@ An App Service plan defines the compute resources that a web app runs on. One or
 
 ---
 
-## 2. Creating Web Apps
+## 2. Custom Container Deployment
 
-### Supported Runtimes
+### Single Container
 
-- .NET / .NET Core
-- Java (with Tomcat or Java SE)
-- Node.js
-- Python
-- PHP
-- Ruby (Linux only)
-- Custom containers (Docker)
+- Deploy a custom Docker image from Azure Container Registry (ACR), Docker Hub, or a private registry
+- Linux App Service supports Docker containers natively
+- Windows App Service supports Windows containers (limited availability)
+- Container image is specified at creation time and can be updated later
 
-### OS Options
+### Multi-Container (Docker Compose)
 
-| Feature | Windows | Linux |
-|---------|---------|-------|
-| Languages | .NET, Java, Node.js, PHP, Python | .NET Core, Java, Node.js, Python, PHP, Ruby |
-| Container support | Windows containers | Docker containers |
-| SSH | Not available | Available |
-| App Settings | Environment variables | Environment variables |
-| Side-by-side versioning | Yes (via slots) | Yes (via slots) |
+- Deploy multiple containers from a Docker Compose file
+- Supported on Linux App Service plans only
+- Limited Docker Compose features supported:
+  - `image`, `ports`, `environment`, `volumes` (Azure Files only), `command`, `entrypoint`
+  - NOT supported: `build`, `depends_on`, `networks`, `secrets`
+- Maximum of 4 containers per app (sidecar architecture)
+- Persistent storage requires Azure Files mounts
+
+### Azure Container Registry (ACR) Integration
+
+- **Managed identity pull**: Use system-assigned or user-assigned managed identity to pull images from ACR without storing credentials
+- **Admin credentials**: Store ACR admin username/password in app settings (less secure, not recommended for production)
+- **ACR webhooks**: Automatically trigger redeployment when a new image is pushed
+- **Service principal**: Use an Azure AD service principal for ACR authentication
+
+### CI/CD for Containers
+
+- **ACR webhook**: ACR fires a webhook to App Service when a new image is pushed, triggering a pull of the latest image
+- **GitHub Actions**: Build and push container images to ACR, then update the App Service container setting
+- **Azure DevOps**: Pipeline tasks to build, push, and deploy container images
+- Enable continuous deployment via **Deployment Center > Container settings > Continuous Deployment = On**
 
 ### Important Exam Points
 
 - Windows and Linux apps cannot be mixed in the same App Service plan
-- Free and Shared tiers can only host Windows apps
-- Linux apps show "always on" as enabled by default; this setting is not configurable on Linux
-- When creating a web app, you must specify a globally unique name (becomes `<app-name>.azurewebsites.net`)
+- Multi-container (Docker Compose) is Linux-only
+- Managed identity is the recommended authentication method for ACR pulls
+- When creating a container web app, you must specify a globally unique name (becomes `<app-name>.azurewebsites.net`)
+- Container images are pulled on app start; a new deployment triggers a restart
 
 ---
 
-## 3. Configuration
+## 3. Container-Specific Configuration
 
-### App Settings
+### Container App Settings
 
-- App settings are exposed as **environment variables** at runtime
-- On Windows, they appear in the `APPSETTINGS_` prefix environment variables
-- On Linux, they are set as standard environment variables
-- **App settings in Azure portal override values in `appsettings.json`** (Web.config for .NET Framework)
+Key environment variables for container deployments:
+
+| Setting | Purpose |
+|---------|---------|
+| `WEBSITES_PORT` | Tells App Service which port the container listens on (overrides auto-detection) |
+| `DOCKER_REGISTRY_SERVER_URL` | Registry URL (e.g., `https://myacr.azurecr.io`) |
+| `DOCKER_REGISTRY_SERVER_USERNAME` | Registry username (not needed with managed identity) |
+| `DOCKER_REGISTRY_SERVER_PASSWORD` | Registry password (not needed with managed identity) |
+| `WEBSITES_ENABLE_APP_SERVICE_STORAGE` | Set to `true` to persist `/home` directory across restarts |
+| `DOCKER_CUSTOM_IMAGE_NAME` | The container image to deploy |
+| `WEBSITE_PULL_IMAGE_OVER_VNET` | Pull container images over VNet integration |
+
+### General App Settings
+
+- App settings are exposed as **environment variables** inside the container at runtime
 - Settings can be marked as **"deployment slot setting"** (sticky to the slot)
 - Values are encrypted at rest and transmitted over an encrypted channel
-- For .NET apps, these are equivalent to calling `ConfigurationManager.AppSettings` or `Environment.GetEnvironmentVariable`
+- Connection strings are also available as environment variables with type-based prefixes (`SQLAZURECONNSTR_`, `CUSTOMCONNSTR_`, etc.)
 
-### Connection Strings
+### Storage Mounts
 
-- Similar to app settings but specifically for database connections
-- In .NET apps, these values are injected into the `connectionStrings` section at runtime
-- Connection string types: SQLServer, MySQL, SQLAzure, Custom, PostgreSQL
-- Environment variable prefixes by type:
-  - SQL Server: `SQLCONNSTR_`
-  - MySQL: `MYSQLCONNSTR_`
-  - SQL Azure: `SQLAZURECONNSTR_`
-  - Custom: `CUSTOMCONNSTR_`
-  - PostgreSQL: `POSTGRESQLCONNSTR_`
-- **Prefer App Settings for non-.NET apps** (connection strings are primarily useful for .NET apps due to the `connectionStrings` injection)
-
-### General Settings
-
-- **Stack settings**: Language and SDK version (.NET, Java, PHP, Node.js, Python)
-- **Platform settings**: 32-bit vs 64-bit, WebSocket protocol, Always On, managed pipeline version, HTTP version, ARR affinity
-- **Always On**: Keeps the app loaded even when there is no traffic. Required for continuous WebJobs. Disabled by default. Available on Basic tier and above.
-- **ARR affinity**: In a multi-instance deployment, ensures that a client is routed to the same instance for the life of the session. Set to Off for stateless applications to improve performance.
-- **Debugging**: Enable remote debugging for Visual Studio (auto-turns off after 48 hours)
-
-### Path Mappings
-
-- **Handler mappings** (Windows only): Add custom script processors to handle requests for specific file extensions
-- **Virtual applications and directories** (Windows only): Configure virtual directories by specifying physical paths relative to the site root
-- **Azure Storage mounts** (Linux and containerized apps): Mount Azure Files or Azure Blob Storage as a directory in the app
+- **Azure Storage mounts** (Linux and containerized apps): Mount Azure Files or Azure Blob Storage as a directory in the container
+- Use for persistent storage shared across container instances
+- Configure via app settings or the Azure portal
 
 ### Important Exam Points
 
+- `WEBSITES_PORT` is required when the container does not listen on port 80 or 8080
+- `DOCKER_REGISTRY_SERVER_*` settings are not needed when using managed identity for ACR
 - App settings and connection strings are always encrypted at rest
 - Slot-specific settings "stick" to the slot and do not swap
-- `WEBSITE_RUN_FROM_PACKAGE=1` runs the app directly from a ZIP package (read-only file system)
-- Path mappings differ between Windows and Linux
+- `WEBSITES_ENABLE_APP_SERVICE_STORAGE=false` disables persistent storage for better container start performance
 
 ---
 
@@ -154,265 +157,101 @@ Steps to add a custom domain:
 
 ---
 
-## 5. Diagnostics and Logging
-
-### Logging Types
-
-| Log Type | Windows | Linux | Storage Locations |
-|----------|---------|-------|-------------------|
-| **Application logging** | Yes | Yes | File system, Blob storage |
-| **Web server logging** | Yes | No | File system, Blob storage |
-| **Detailed error messages** | Yes | No | File system |
-| **Failed request tracing** | Yes | No | File system |
-| **Deployment logging** | Yes | Yes | File system |
-
-### Application Logging
-
-- Logs messages generated by application code
-- Logging levels: Error, Warning, Information, Verbose
-- **File system logging** (both Windows and Linux): Automatically turns off after 12 hours; intended for temporary debugging
-- **Blob storage logging** (Windows only in portal, but also available on Linux via configuration): Persists indefinitely until you delete it
-
-### Web Server Logging
-
-- Logs all HTTP requests in the W3C extended log format
-- Only available on Windows
-- Can be stored on the file system or Azure Blob Storage
-- Configure a retention period (in days) and a maximum size
-
-### Detailed Error Messages
-
-- Copies of the HTML error pages sent to the client for status codes >= 400
-- Stored on the file system only
-
-### Failed Request Tracing
-
-- Detailed tracing information on failed requests (status codes >= 400)
-- Includes a trace of the IIS components used to process requests and time taken
-
-### Log Streaming
-
-- Real-time streaming of log files via CLI or Azure portal
-- Stream application logs: `az webapp log tail --name <app> --resource-group <rg>`
-- Streams from file system only
-
-### Accessing Logs
-
-- File system logs are available at: `https://<app-name>.scm.azurewebsites.net/api/logs/docker`
-- Blob storage logs are stored in containers with year/month/day/hour naming convention
-- Use Kudu console at `https://<app-name>.scm.azurewebsites.net` to browse log files
-
-### Important Exam Points
-
-- File system application logging on Windows auto-disables after 12 hours
-- Linux apps only support application logging
-- Web server logging is Windows-only
-- Log streaming reads from file system, not Blob storage
-
 ---
 
-## 6. Deployment
+## 5. Container Deployment
 
-### Deployment Methods
+### Deployment Methods for Containers
 
 | Method | Description | Use Case |
 |--------|-------------|----------|
-| **ZIP deploy** | Deploy from a ZIP file via REST API or CLI | Automated deployments, CI/CD |
-| **WAR deploy** | Deploy Java WAR files | Java applications |
-| **Git deploy (Local Git)** | Push to a Git remote on App Service | Small teams, development |
-| **GitHub Actions** | CI/CD pipeline from GitHub | GitHub-based projects |
-| **Azure DevOps** | CI/CD pipeline from Azure DevOps | Enterprise projects |
-| **FTP/FTPS** | Upload files via FTP | Legacy deployments |
-| **Run from package** | Run directly from a ZIP package URL | Immutable deployments |
-| **ARM template** | Infrastructure as Code | Repeatable deployments |
+| **ACR + webhook** | Push to ACR, webhook triggers App Service to pull | Automated CI/CD |
+| **Docker Hub** | Pull images from Docker Hub (public or private) | Public images, development |
+| **Private registry** | Pull from any Docker registry | Enterprise registries |
+| **GitHub Actions** | Build image, push to ACR, update App Service | GitHub-based CI/CD |
+| **Azure DevOps** | Pipeline to build, push, and deploy containers | Enterprise CI/CD |
+| **Docker Compose** | Multi-container deployment from compose file | Multi-container apps |
 
-### ZIP Deploy
+### Container Deployment with ACR
 
 ```bash
-az webapp deploy --resource-group <rg> --name <app> --src-path <file.zip>
+# Create a container-based web app from ACR
+az webapp create -n <app> -g <rg> --plan <plan> \
+  --deployment-container-image-name <acr>.azurecr.io/<image>:<tag>
+
+# Update the container image
+az webapp config container set -n <app> -g <rg> \
+  --docker-custom-image-name <acr>.azurecr.io/<image>:<tag> \
+  --docker-registry-server-url https://<acr>.azurecr.io
 ```
-- Supports `WEBSITE_RUN_FROM_PACKAGE=1` for running directly from the package
-- Uses the Kudu deployment engine by default
 
-### Run from Package
+### Docker Compose Deployment
 
-- Set `WEBSITE_RUN_FROM_PACKAGE=1` to run from a locally deployed ZIP
-- Set `WEBSITE_RUN_FROM_PACKAGE=<URL>` to run from a remote package URL
-- Makes the `wwwroot` directory **read-only**
-- Faster cold starts, atomic deployment, reduces deployment lock contention
+```bash
+# Deploy multi-container app with Docker Compose
+az webapp create -n <app> -g <rg> --plan <plan> \
+  --multicontainer-config-type compose \
+  --multicontainer-config-file docker-compose.yml
+```
 
-### Local Git Deployment
+### Continuous Deployment
 
-1. Enable local Git in Deployment Center
-2. Get the Git remote URL
-3. Push to the remote: `git push azure main`
-- Uses Kudu build automation (runs `npm install`, `dotnet build`, etc.)
-
-### GitHub Actions / Azure DevOps
-
-- Configure via Deployment Center in the Azure portal
-- Uses publish profiles or service principals for authentication
-- Workflow files are auto-generated
+- Enable via **Deployment Center > Container settings > Continuous Deployment = On**
+- App Service generates a webhook URL to register with ACR
+- When a new image is pushed, ACR calls the webhook and App Service pulls the updated image
+- The app restarts automatically with the new image
 
 ### Important Exam Points
 
-- `WEBSITE_RUN_FROM_PACKAGE=1` makes the file system read-only
-- ZIP deploy is the recommended method for automated deployments
-- Local Git deploy triggers Kudu build automation
-- Deployment credentials can be user-level or app-level (site-level)
-- User-level credentials: one set for all apps in the Azure account
-- App-level credentials: automatically generated, unique per app
+- Container images are pulled at startup; updating the image setting triggers a restart
+- ACR webhooks enable automatic redeployment on image push
+- Managed identity is the recommended way to authenticate with ACR (no credentials to manage)
+- Docker Compose multi-container is limited to Linux App Service plans
+- Maximum startup time for a container is configurable (default ~230 seconds)
 
 ---
 
-## 7. Autoscaling
+## 6. Container Logging and Diagnostics
 
-### Scale Up vs Scale Out
+### Container Logs
 
-| Aspect | Scale Up (Vertical) | Scale Out (Horizontal) |
-|--------|-------------------|----------------------|
-| What changes | VM size/tier | Number of VM instances |
-| Minimum tier | Any (just change tier) | Standard (for autoscale) |
-| Effect | More CPU, memory, disk, features | More identical instances |
-| Downtime | Brief (plan change) | No downtime |
+- Container stdout and stderr output is captured by App Service
+- Enable via **App Service Logs > Application logging > File System**
+- Access container logs at: `https://<app-name>.scm.azurewebsites.net/api/logs/docker`
+- Each container restart creates a new log file
 
-### Autoscale Rules
+### Viewing Container Logs
 
-Autoscale is available in Standard, Premium, and Isolated tiers.
+```bash
+# Stream container logs in real-time
+az webapp log tail -n <app> -g <rg>
 
-#### Components of an Autoscale Setting
+# Download container logs
+az webapp log download -n <app> -g <rg> --log-file logs.zip
 
-1. **Autoscale setting**: The top-level resource attached to the App Service plan
-2. **Profiles**: Each setting has one or more profiles
-   - **Default profile**: Always applies (fallback)
-   - **Recurring profile**: Applies on specific days/times
-   - **Fixed date profile**: Applies during a specific date range
-3. **Rules**: Each profile has one or more scale rules
-   - **Metric-based rules**: Scale based on a metric (CPU, memory, HTTP queue, etc.)
-   - **Schedule-based rules**: Defined through the profile's schedule
+# View container logs via Kudu
+# Navigate to: https://<app-name>.scm.azurewebsites.net/api/logs/docker
+```
 
-#### Metric Sources for Rules
+### Startup Diagnostics
 
-- **App Service plan metrics**: CPU Percentage, Memory Percentage, Data In, Data Out
-- **App Service metrics**: HTTP queue length, Requests, Response Time
-- **Other Azure resources**: Service Bus queue length, Storage queue length, etc.
-
-#### Rule Anatomy
-
-- **Metric source**: Where the metric comes from
-- **Time aggregation**: How to aggregate metric data (Average, Minimum, Maximum, Total, Count)
-- **Metric name**: The specific metric to watch
-- **Time grain (Duration)**: The period over which data is collected (minimum 1 minute)
-- **Time grain statistic**: How to aggregate the time grain data
-- **Operator**: Greater than, Less than, Equal to, etc.
-- **Threshold**: The value that triggers the action
-- **Direction**: Increase or Decrease instance count
-- **Type**: Change count by a fixed number, change to a specific count, or change by percentage
-- **Value**: Number of instances to add/remove
-- **Cool down (minutes)**: How long to wait after a scale action before evaluating rules again
-
-### Flapping Prevention
-
-- **Flapping** occurs when scale-out and scale-in keep triggering alternately
-- The autoscale engine automatically adjusts thresholds to prevent flapping
-- It calculates what the metric would have been at the scale-in target count
-- If the calculated metric would still trigger scale-out, scale-in is skipped
-- Best practice: Set different thresholds for scale-out and scale-in (e.g., scale out at 80% CPU, scale in at 60% CPU)
-
-### Cool-Down Period
-
-- After a scale action, no further scaling occurs during the cool-down period
-- Default cool-down: 5 minutes
-- Purpose: Allow metrics to stabilize after adding/removing instances
-- Applies separately to scale-out and scale-in actions
+- Container startup failures are logged in the Docker log stream
+- Common startup issues:
+  - Container does not respond on the expected port (check `WEBSITES_PORT`)
+  - Container exceeds the startup time limit
+  - Image cannot be pulled (authentication or network issues)
+- Default startup timeout is approximately 230 seconds; configurable via `WEBSITES_CONTAINER_START_TIME_LIMIT`
 
 ### Important Exam Points
 
-- Autoscale only scales out/in (horizontal), not up/down (vertical)
-- Minimum tier for autoscale: Standard
-- A profile with no rules uses the default instance count from that profile
-- When multiple profiles match, the first matching profile is used (except fixed-date profiles take priority)
-- Scale-out happens when ANY rule in a profile is met
-- Scale-in happens only when ALL rules in a profile allow it
-- Always define both scale-out and scale-in rules
-- Maximum instance count is enforced regardless of rules
-- Cool-down period prevents rapid successive scaling
+- Container logs are separate from application logs; both should be enabled for full visibility
+- File system logging on Linux does not auto-disable (unlike Windows code apps)
+- Use `az webapp log tail` for real-time container log streaming
+- The Docker log includes both application output and platform-level container events
 
 ---
 
-## 8. Deployment Slots
-
-### Overview
-
-- Deployment slots are live apps with their own hostnames
-- Available in Standard, Premium, and Isolated tiers
-- Each slot gets a URL: `<app-name>-<slot-name>.azurewebsites.net`
-- The production slot is the default slot (your main app URL)
-- Standard tier: 5 slots, Premium: 20 slots, Isolated: 20 slots
-
-### Slot Swap Mechanism
-
-When you swap slots (e.g., staging to production):
-
-1. **Apply production settings to staging**: Slot-specific settings from the target slot (production) are applied to the source slot (staging). This triggers a restart of the source slot.
-2. **Wait for restart to complete**: All instances of the source slot complete their restart. If any instance fails to restart, the swap is aborted and all changes are reverted.
-3. **Trigger local cache initialization**: If local cache is enabled, trigger it on each instance.
-4. **Custom warm-up**: If `applicationInitialization` is configured, send a request to the root or configured paths on each instance.
-5. **Swap the routing rules**: Once all instances in the source slot are warmed up, swap the two slots by switching the routing rules. The target slot now has the app that was previously warmed up in the source slot.
-
-### Swap with Preview (Multi-Phase Swap)
-
-1. First phase: Production settings are applied to the staging slot, staging restarts
-2. You verify the staging slot with production settings
-3. Second phase: Complete the swap (or cancel it)
-- Useful for validating the app with production settings before going live
-
-### Auto Swap
-
-- Automatically swap a slot to production when code is pushed to it
-- Enable on the source slot: **Configuration > General settings > Auto swap > On**
-- Set the target slot (usually production)
-- Supported on Windows only (not supported on Linux)
-- Not available in Free, Shared, or Basic tiers
-
-### Settings That Swap vs Stay
-
-| Settings that SWAP (move with the app) | Settings that STAY (slot-specific) |
-|----------------------------------------|-----------------------------------|
-| App settings (unless marked slot-specific) | Publishing endpoints |
-| Connection strings (unless marked slot-specific) | Custom domain names |
-| Handler mappings | Non-public certificates and TLS/SSL settings |
-| Public certificates | Scale settings (instance count) |
-| WebJobs content | IP restrictions |
-| Hybrid connections | Always On |
-| Service endpoints | Diagnostic settings |
-| Azure CDN | CORS |
-| Virtual network integration | WebJobs schedulers |
-| Managed identities | General settings marked as slot-specific |
-| | Path mappings |
-
-### Traffic Routing
-
-- Route a percentage of production traffic to another slot for testing (canary deployment)
-- Configure via **Deployment slots > Traffic %**
-- Users are pinned to a specific slot for the duration of their session via the `x-ms-routing-name` cookie
-- Manual routing: Users can opt into a specific slot by navigating to `<app-url>/?x-ms-routing-name=<slot-name>`
-- Useful for A/B testing and gradual rollouts
-
-### Important Exam Points
-
-- Swap is a **routing change**, not a file copy (the VIP swap is instant)
-- The source slot is warmed up with target slot settings BEFORE the swap
-- If warm-up fails, the swap is aborted (no impact to production)
-- `applicationInitialization` in web.config can define custom warm-up URLs
-- Slot-specific settings are "sticky" -- they do not swap
-- Mark a setting as "deployment slot setting" in the portal to make it sticky
-- Auto swap is NOT available on Linux
-- Traffic routing uses cookie-based affinity (`x-ms-routing-name`)
-
----
-
-## 9. Authentication and Authorization (Easy Auth)
+## 7. Authentication and Authorization (Easy Auth)
 
 ### Overview
 
@@ -472,7 +311,7 @@ When you swap slots (e.g., staging to production):
 
 ---
 
-## 10. Networking Features
+## 8. Networking Features
 
 ### Inbound Features
 
