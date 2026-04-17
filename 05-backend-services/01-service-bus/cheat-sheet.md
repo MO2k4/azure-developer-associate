@@ -221,3 +221,56 @@ QueueClient (connection string, queueName)
 17. **Service Bus sessions** provide session state storage (Get/Set) that persists across receivers -- useful for maintaining workflow state.
 
 18. **Multiple rules on a subscription are OR-ed**. A message is delivered if ANY rule matches.
+
+---
+
+## Dead-Letter Queue --- Quick Reference
+
+### CLI Commands
+
+```bash
+# Check dead-letter count on a queue
+az servicebus queue show --resource-group myRG \
+  --namespace-name myNS --name myqueue \
+  --query "countDetails.deadLetterMessageCount"
+
+# Check dead-letter count on a subscription
+az servicebus topic subscription show --resource-group myRG \
+  --namespace-name myNS --topic-name mytopic --name mysub \
+  --query "countDetails.deadLetterMessageCount"
+
+# Create a queue with dead-letter on expiration and custom MaxDeliveryCount
+az servicebus queue create --resource-group myRG \
+  --namespace-name myNS --name myqueue \
+  --dead-letter-on-filter-exceptions true \
+  --enable-dead-lettering-on-message-expiration true \
+  --max-delivery-count 5
+
+# Create a queue with ForwardDeadLetteredMessagesTo
+az servicebus queue create --resource-group myRG \
+  --namespace-name myNS --name myqueue \
+  --forward-dead-lettered-messages-to dlq-processor-queue
+```
+
+### DLQ Paths
+
+| Entity | DLQ Path |
+|--------|----------|
+| Queue | `<queue>/$deadletterqueue` |
+| Subscription | `<topic>/subscriptions/<sub>/$deadletterqueue` |
+
+### DLQ Properties on Dead-Lettered Messages
+
+| Property | Description |
+|----------|-------------|
+| `DeadLetterReason` | Reason string (e.g., "MaxDeliveryCountExceeded") |
+| `DeadLetterErrorDescription` | Error details |
+| `DeadLetterSource` | Original queue/subscription path |
+
+### DLQ Gotchas
+
+1. **DLQ messages do NOT expire** --- they stay until explicitly consumed or the namespace is deleted.
+2. **Dead-lettering on TTL expiration must be enabled explicitly** --- `EnableDeadLetteringOnMessageExpiration = true`.
+3. **ForwardDeadLetteredMessagesTo** requires source and destination in the **same namespace**.
+4. **MaxDeliveryCount default is 10** --- consider lowering to 3-5 for faster failure detection.
+5. **You cannot re-send a received DLQ message directly** --- create a new `ServiceBusMessage` from the body and properties.

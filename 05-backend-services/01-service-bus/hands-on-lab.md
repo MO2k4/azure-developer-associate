@@ -536,6 +536,90 @@ Expected behavior:
 
 ---
 
+## Lab: Dead-Letter Queue Inspection and Reprocessing
+
+### Objective
+
+Trigger dead-lettering by exceeding MaxDeliveryCount, inspect the dead-lettered message, and reprocess it.
+
+### Step DLQ.1: Create a Queue with Low MaxDeliveryCount
+
+```bash
+az servicebus queue create --resource-group $RESOURCE_GROUP \
+  --namespace-name $SB_NAMESPACE --name dlq-demo-queue \
+  --max-delivery-count 3 \
+  --enable-dead-lettering-on-message-expiration true
+```
+
+### Step DLQ.2: Send a Test Message
+
+```bash
+az servicebus queue send --resource-group $RESOURCE_GROUP \
+  --namespace-name $SB_NAMESPACE --queue-name dlq-demo-queue \
+  --body "Test message for DLQ demo"
+```
+
+### Step DLQ.3: Abandon the Message 3 Times (Triggers DLQ)
+
+```csharp
+var client = new ServiceBusClient(connectionString);
+var receiver = client.CreateReceiver("dlq-demo-queue");
+
+// Abandon 3 times to trigger dead-lettering (MaxDeliveryCount = 3)
+for (int i = 1; i <= 3; i++)
+{
+    var msg = await receiver.ReceiveMessageAsync(TimeSpan.FromSeconds(5));
+    if (msg != null)
+    {
+        await receiver.AbandonMessageAsync(msg);
+        Console.WriteLine($"Abandoned attempt {i}, DeliveryCount: {msg.DeliveryCount}");
+    }
+}
+```
+
+**Expected output:**
+```
+Abandoned attempt 1, DeliveryCount: 1
+Abandoned attempt 2, DeliveryCount: 2
+Abandoned attempt 3, DeliveryCount: 3
+```
+
+### Step DLQ.4: Inspect the Dead-Letter Queue
+
+```csharp
+var dlqReceiver = client.CreateReceiver("dlq-demo-queue",
+    new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
+
+var dlqMsg = await dlqReceiver.PeekMessageAsync();
+Console.WriteLine($"Dead-lettered message found:");
+Console.WriteLine($"  MessageId: {dlqMsg.MessageId}");
+Console.WriteLine($"  DeadLetterReason: {dlqMsg.DeadLetterReason}");
+Console.WriteLine($"  Body: {dlqMsg.Body}");
+```
+
+**Expected output:**
+```
+Dead-lettered message found:
+  MessageId: <guid>
+  DeadLetterReason: MaxDeliveryCountExceeded
+  Body: Test message for DLQ demo
+```
+
+### Step DLQ.5: Verify DLQ Count via CLI
+
+```bash
+az servicebus queue show --resource-group $RESOURCE_GROUP \
+  --namespace-name $SB_NAMESPACE --name dlq-demo-queue \
+  --query "countDetails.deadLetterMessageCount"
+```
+
+**Expected output:**
+```
+1
+```
+
+---
+
 ## Cleanup
 
 ```bash

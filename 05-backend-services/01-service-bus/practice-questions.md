@@ -300,3 +300,63 @@ D. The message is moved to a dead-letter queue
 When the visibility timeout expires without the message being deleted, the message becomes visible again in the queue. The `DequeueCount` remains at 1 until the message is dequeued again, at which point it increments to 2. The message is NOT deleted (A) -- that requires an explicit `DeleteMessageAsync()` call. Queue Storage does NOT have a built-in dead-letter queue (D) -- poison message handling must be implemented manually. The DequeueCount reflects the number of times the message has been dequeued, and it only increments when the message is actually received again.
 
 </details>
+
+---
+
+## Question (DLQ-1) --- Dead-Letter on Expiration
+
+You have a Service Bus queue with a default message TTL of 5 minutes. Messages that expire should be moved to the dead-letter queue for investigation. After deploying, you discover expired messages are being discarded instead. What is the issue?
+
+- A) The queue tier is Basic, which does not support dead-lettering
+- B) EnableDeadLetteringOnMessageExpiration is not set to true
+- C) The dead-letter queue has not been created manually
+- D) The MaxDeliveryCount is set too high
+
+<details>
+<summary>Answer</summary>
+
+**B) EnableDeadLetteringOnMessageExpiration is not set to true**
+
+Dead-lettering on TTL expiration is not enabled by default. You must explicitly set `EnableDeadLetteringOnMessageExpiration = true` on the queue. Without this setting, expired messages are simply discarded. The dead-letter sub-queue is created automatically (no manual creation needed). MaxDeliveryCount affects abandon-based dead-lettering, not TTL-based.
+
+</details>
+
+---
+
+## Question (DLQ-2) --- ForwardDeadLetteredMessagesTo
+
+You want to centralize dead-letter processing by forwarding DLQ messages from multiple queues to a single processing queue. Which constraint applies?
+
+- A) The processing queue must be in a different namespace for isolation
+- B) The source queue and destination must be in the same namespace
+- C) ForwardDeadLetteredMessagesTo only works with topics, not queues
+- D) The feature requires Premium tier
+
+<details>
+<summary>Answer</summary>
+
+**B) The source queue and destination must be in the same namespace**
+
+`ForwardDeadLetteredMessagesTo` requires the source and destination entities to be in the same Service Bus namespace. It works with both queues and subscriptions as sources, and queues or topics as destinations. It is available on Standard and Premium tiers.
+
+</details>
+
+---
+
+## Question (DLQ-3) --- DLQ Message Lifetime
+
+A message is moved to the dead-letter queue after exceeding MaxDeliveryCount. How long does the message remain in the dead-letter queue?
+
+- A) It expires after the original message TTL
+- B) It expires after the queue's default TTL
+- C) It remains indefinitely until explicitly consumed or deleted
+- D) It expires after 14 days
+
+<details>
+<summary>Answer</summary>
+
+**C) It remains indefinitely until explicitly consumed or deleted**
+
+Messages in the dead-letter queue do not expire. They remain there until an application reads and completes them, or until the namespace is deleted. This is important for monitoring --- unprocessed DLQ messages accumulate and should be actively managed.
+
+</details>

@@ -351,3 +351,158 @@ Queue Storage does NOT have built-in dead-lettering. To handle poison messages:
 | Duplicate detection | Yes | No |
 | Cost | Higher | Lower |
 | Receive model | Push (processor) + Pull | Pull only |
+
+---
+
+## Dead-Letter Queue Patterns (AI-200 Addition)
+
+### Dead-Letter Queue (DLQ) Architecture
+
+Every Service Bus queue and subscription has an associated dead-letter sub-queue. Dead-lettered messages are stored separately and can be inspected, reprocessed, or discarded.
+
+```
+Main Queue/Subscription
+  |
+  +-- Messages flow in
+  |
+  +-- Processing failure / TTL expiration / filter exception
+  |
+  +-- Dead-Letter Sub-Queue ($deadletterqueue)
+        |
+        +-- DeadLetterReason property
+        +-- DeadLetterErrorDescription property
+        +-- Original message properties preserved
+```
+
+### Dead-Letter Reasons
+
+| Reason | Trigger | Configuration |
+|--------|---------|--------------|
+| **MaxDeliveryCountExceeded** | Message abandoned/unlocked more than MaxDeliveryCount times | Queue property: `MaxDeliveryCount` (default: 10) |
+| **TTLExpiredException** | Message TimeToLive expired | Queue property: `EnableDeadLetteringOnMessageExpiration` must be `true` |
+| **HeaderSizeExceeded** | Message headers exceed 64 KB limit | N/A --- automatic |
+| **FilterEvaluationException** | Subscription filter throws an error evaluating the message | N/A --- automatic for topic subscriptions |
+| **Application dead-lettering** | Code explicitly calls `DeadLetterAsync()` with custom reason | Application code decision |
+
+**Exam tip:** Dead-lettering on TTL expiration is **not enabled by default**. You must set `EnableDeadLetteringOnMessageExpiration = true` on the queue or subscription. Without this, expired messages are simply discarded.
+
+### DLQ Message Properties
+
+Dead-lettered messages retain all original properties plus:
+
+| Property | Description |
+|----------|-------------|
+| `DeadLetterReason` | Why the message was dead-lettered (e.g., "MaxDeliveryCountExceeded") |
+| `DeadLetterErrorDescription` | Additional error details |
+| `DeadLetterSource` | The original entity path (e.g., "myqueue" or "mytopic/subscriptions/mysub") |
+| `EnqueuedTimeUtc` | Original enqueue time (preserved) |
+| `SequenceNumber` | Original sequence number (preserved) |
+
+### DLQ Paths
+
+| Entity | DLQ Path |
+|--------|----------|
+| Queue | `<queue-name>/$deadletterqueue` |
+| Subscription | `<topic-name>/subscriptions/<subscription-name>/$deadletterqueue` |
+
+### ForwardDeadLetteredMessagesTo
+
+Automatically forward dead-lettered messages from one entity to another queue or topic:
+
+```csharp
+// Set up auto-forwarding of dead-lettered messages to a central DLQ processing queue
+var options = new CreateQueueOptions("order-queue")
+{
+    ForwardDeadLetteredMessagesTo = "dlq-processing-queue",
+    MaxDeliveryCount = 5
+};
+```
+
+**Key constraints:**
+- Source and destination must be in the **same namespace**
+- The destination entity must exist before configuring forwarding
+- Creates a centralized dead-letter processing pattern --- all DLQ messages from multiple queues flow to one processing queue
+
+### Inspecting Dead-Letter Messages
+
+```csharp
+// Create a receiver for the dead-letter sub-queue
+var client = new ServiceBusClient(connectionString);
+var dlqReceiver = client.CreateReceiver("order-queue",
+    new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
+
+// Peek at dead-letter messages without removing them
+var peekedMessages = await dlqReceiver.PeekMessagesAsync(maxMessages: 10);
+
+foreach (var msg in peekedMessages)
+{
+    Console.WriteLine($"MessageId: {msg.MessageId}");
+    Console.WriteLine($"DeadLetterReason: {msg.DeadLetterReason}");
+    Console.WriteLine($"DeadLetterErrorDescription: {msg.DeadLetterErrorDescription}");
+    Console.WriteLine($"DeadLetterSource: {msg.DeadLetterSource}");
+    Console.WriteLine($"Original EnqueuedTime: {msg.EnqueuedTime}");
+    Console.WriteLine($"Body: {msg.Body}");
+    Console.WriteLine("---");
+}
+```
+
+### Reprocessing Dead-Letter Messages
+
+Pattern: Read from DLQ, fix the issue, re-send to the original queue.
+
+```csharp
+var dlqReceiver = client.CreateReceiver("order-queue",
+    new ServiceBusReceiverOptions { SubQueue = SubQueue.DeadLetter });
+var sender = client.CreateSender("order-queue");
+
+// Receive and reprocess dead-lettered messages
+var dlqMessage = await dlqReceiver.ReceiveMessageAsync(TimeSpan.FromSeconds(5));
+if (dlqMessage != null)
+{
+    // Create a new message with the original body (cannot re-send the received message directly)
+    var reprocessedMessage = new ServiceBusMessage(dlqMessage.Body)
+    {
+        MessageId = dlqMessage.MessageId,
+        ContentType = dlqMessage.ContentType,
+        Subject = dlqMessage.Subject,
+        CorrelationId = dlqMessage.CorrelationId
+    };
+
+    // Copy application properties
+    foreach (var prop in dlqMessage.ApplicationProperties)
+    {
+        reprocessedMessage.ApplicationProperties.Add(prop.Key, prop.Value);
+    }
+
+    // Re-send to the original queue
+    await sender.SendMessageAsync(reprocessedMessage);
+
+    // Complete the DLQ message (removes it from the DLQ)
+    await dlqReceiver.CompleteAsync(dlqMessage);
+
+    Console.WriteLine($"Reprocessed message {dlqMessage.MessageId}");
+}
+```
+
+### Poison Message Handling Strategy
+
+1. **Set appropriate MaxDeliveryCount** --- balance between retry tolerance and fast failure detection (default: 10, common production: 3-5)
+2. **Enable dead-lettering on TTL expiration** for queues with time-sensitive messages
+3. **Use ForwardDeadLetteredMessagesTo** to centralize DLQ processing across multiple queues
+4. **Monitor DLQ depth** with Azure Monitor metrics (`DeadletteredMessages` metric)
+5. **Alert on DLQ messages** --- create a metric alert when `DeadletteredMessages > 0`
+6. **Implement a DLQ processor** --- a background service or Azure Function that inspects, logs, and either reprocesses or archives dead-lettered messages
+
+### Monitoring Dead-Letter Queues
+
+```bash
+# Check dead-letter message count via CLI
+az servicebus queue show --resource-group myRG \
+  --namespace-name mySBNamespace --name order-queue \
+  --query "countDetails.deadLetterMessageCount"
+
+# Monitor with Azure Monitor metric
+# Metric: DeadletteredMessages (on the queue entity)
+# Aggregation: Total
+# Alert threshold: > 0
+```
