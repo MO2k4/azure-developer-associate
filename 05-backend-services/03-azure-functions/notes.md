@@ -600,3 +600,179 @@ host.Run();
 - Use structured logging with `ILogger<T>`
 - Monitor function execution duration, failure rates, and throughput
 - Set up alerts for poison queue messages and function failures
+
+---
+
+## Identity-Based Connections (AI-200 Addition)
+
+### Overview
+
+Azure Functions supports identity-based connections as an alternative to connection strings for triggers and bindings. This eliminates the need to store secrets in application settings and aligns with zero-trust security principles.
+
+### How Identity-Based Connections Work
+
+Instead of a connection string like:
+```
+ServiceBusConnection = "Endpoint=sb://mynamespace.servicebus.windows.net/;SharedAccessKeyName=...;SharedAccessKey=..."
+```
+
+You configure a set of properties:
+```
+ServiceBusConnection__fullyQualifiedNamespace = "mynamespace.servicebus.windows.net"
+```
+
+The `__fullyQualifiedNamespace` suffix tells the Functions runtime to use the function app's managed identity to authenticate instead of a connection string.
+
+### Supported Services for Identity-Based Connections
+
+| Service | Connection Property | Required Role |
+|---------|-------------------|---------------|
+| Azure Service Bus | `__fullyQualifiedNamespace` | Azure Service Bus Data Receiver / Data Sender |
+| Azure Event Hubs | `__fullyQualifiedNamespace` | Azure Event Hubs Data Receiver / Data Sender |
+| Azure Storage (Blobs) | `__serviceUri` | Storage Blob Data Contributor |
+| Azure Storage (Queues) | `__queueServiceUri` | Storage Queue Data Contributor |
+| Azure Cosmos DB | `__accountEndpoint` | Cosmos DB Built-in Data Contributor |
+| Azure SQL | Connection string with `Authentication=Active Directory Managed Identity` | db_datareader / db_datawriter |
+
+### Configuring Identity-Based Connections
+
+#### Step 1: Enable Managed Identity
+
+```bash
+# Enable system-assigned managed identity
+az functionapp identity assign --name myfunc --resource-group myRG
+
+# Or use a user-assigned managed identity
+az functionapp identity assign --name myfunc --resource-group myRG \
+  --identities /subscriptions/.../resourceGroups/.../providers/Microsoft.ManagedIdentity/userAssignedIdentities/myIdentity
+```
+
+#### Step 2: Assign RBAC Roles
+
+```bash
+# Get the principal ID
+PRINCIPAL_ID=$(az functionapp identity show --name myfunc --resource-group myRG --query principalId -o tsv)
+
+# Assign Service Bus Data Receiver role
+az role assignment create --assignee $PRINCIPAL_ID \
+  --role "Azure Service Bus Data Receiver" \
+  --scope "/subscriptions/.../resourceGroups/.../providers/Microsoft.ServiceBus/namespaces/myNS"
+
+# Assign Storage Blob Data Contributor role
+az role assignment create --assignee $PRINCIPAL_ID \
+  --role "Storage Blob Data Contributor" \
+  --scope "/subscriptions/.../resourceGroups/.../providers/Microsoft.Storage/storageAccounts/myStorage"
+```
+
+#### Step 3: Configure App Settings (Identity-Based)
+
+```bash
+# Service Bus trigger --- identity-based
+az functionapp config appsettings set --name myfunc --resource-group myRG \
+  --settings "ServiceBusConnection__fullyQualifiedNamespace=mynamespace.servicebus.windows.net"
+
+# Blob trigger --- identity-based
+az functionapp config appsettings set --name myfunc --resource-group myRG \
+  --settings "StorageConnection__serviceUri=https://mystorage.blob.core.windows.net"
+
+# Cosmos DB trigger --- identity-based
+az functionapp config appsettings set --name myfunc --resource-group myRG \
+  --settings "CosmosConnection__accountEndpoint=https://mycosmos.documents.azure.com:443/"
+```
+
+### Identity-Based Trigger Examples
+
+#### Service Bus Trigger with Managed Identity
+
+```csharp
+// No connection string needed --- uses __fullyQualifiedNamespace setting
+[Function("ProcessOrder")]
+public async Task Run(
+    [ServiceBusTrigger("orders", Connection = "ServiceBusConnection")] ServiceBusReceivedMessage message,
+    FunctionContext context)
+{
+    var logger = context.GetLogger("ProcessOrder");
+    logger.LogInformation($"Processing order: {message.Body}");
+    // The runtime authenticates using the function app's managed identity
+}
+```
+
+App settings:
+```
+ServiceBusConnection__fullyQualifiedNamespace = mynamespace.servicebus.windows.net
+```
+
+#### Blob Trigger with Managed Identity
+
+```csharp
+[Function("ProcessBlob")]
+public async Task Run(
+    [BlobTrigger("uploads/{name}", Connection = "StorageConnection")] BlobClient blobClient,
+    string name,
+    FunctionContext context)
+{
+    var logger = context.GetLogger("ProcessBlob");
+    var content = await blobClient.DownloadContentAsync();
+    logger.LogInformation($"Processing blob: {name}, size: {content.Value.Content.ToMemory().Length}");
+}
+```
+
+App settings:
+```
+StorageConnection__serviceUri = https://mystorage.blob.core.windows.net
+```
+
+### Key Vault References in Function App Settings
+
+Instead of storing secrets directly in app settings, reference Azure Key Vault secrets:
+
+```
+@Microsoft.KeyVault(SecretUri=https://myvault.vault.azure.net/secrets/MySecret/)
+@Microsoft.KeyVault(VaultName=myvault;SecretName=MySecret)
+@Microsoft.KeyVault(VaultName=myvault;SecretName=MySecret;SecretVersion=abc123)
+```
+
+#### Configuration
+
+```bash
+# Grant Key Vault access to the function app's managed identity
+az keyvault set-policy --name myvault --resource-group myRG \
+  --object-id $PRINCIPAL_ID --secret-permissions get
+
+# Or use RBAC (recommended):
+az role assignment create --assignee $PRINCIPAL_ID \
+  --role "Key Vault Secrets User" \
+  --scope "/subscriptions/.../resourceGroups/.../providers/Microsoft.KeyVault/vaults/myvault"
+
+# Set app setting with Key Vault reference
+az functionapp config appsettings set --name myfunc --resource-group myRG \
+  --settings "MyApiKey=@Microsoft.KeyVault(VaultName=myvault;SecretName=ApiKey)"
+```
+
+**Key points:**
+- The function app needs a managed identity with access to the Key Vault
+- Key Vault references are resolved at app startup and cached
+- When the secret rotates in Key Vault, the app setting updates automatically (with some delay)
+- Works with both system-assigned and user-assigned managed identities
+- Supported on all hosting plans (Consumption, Premium, Dedicated, Flex Consumption)
+
+### AzureWebJobsStorage with Managed Identity
+
+The `AzureWebJobsStorage` setting (required for triggers/bindings) can also use identity-based connections:
+
+```bash
+# Replace connection string with identity-based settings
+az functionapp config appsettings set --name myfunc --resource-group myRG \
+  --settings "AzureWebJobsStorage__accountName=mystorageaccount"
+```
+
+This eliminates the storage account connection string from app settings entirely. The function app's managed identity needs **Storage Blob Data Owner** and **Storage Queue Data Contributor** roles on the storage account.
+
+### Exam Tips for Identity-Based Connections
+
+1. **The `__` (double underscore) suffix** is the key indicator of identity-based connections.
+2. **System-assigned identity is simplest** but tied to the resource lifecycle.
+3. **User-assigned identity** is portable across resources and survives resource deletion/recreation.
+4. **Key Vault references** use the `@Microsoft.KeyVault(...)` syntax in app settings.
+5. **Identity-based connections require RBAC role assignments** on the target resource.
+6. **AzureWebJobsStorage** can use `__accountName` suffix for identity-based storage access.

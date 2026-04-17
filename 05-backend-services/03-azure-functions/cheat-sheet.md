@@ -204,3 +204,67 @@ Does the workflow need to pause and wait for external input (human approval)?
 14. **`local.settings.json` is never deployed to Azure.** Use `az functionapp config appsettings set` or the Azure Portal to configure app settings in production.
 
 15. **Flex Consumption is the newest plan** that combines Consumption's scale-to-zero with Premium's VNet support and configurable instance sizes. Know it exists for exam questions about plan selection with VNet requirements and cost optimization.
+
+---
+
+## Managed Identity & Key Vault --- Quick Reference
+
+### Enable Managed Identity
+
+```bash
+# System-assigned
+az functionapp identity assign --name myfunc --resource-group myRG
+
+# User-assigned
+az functionapp identity assign --name myfunc --resource-group myRG \
+  --identities <identity-resource-id>
+
+# Show identity
+az functionapp identity show --name myfunc --resource-group myRG
+```
+
+### Identity-Based Connection Settings
+
+| Service | Setting Suffix | Example |
+|---------|---------------|---------|
+| Service Bus | `__fullyQualifiedNamespace` | `mynamespace.servicebus.windows.net` |
+| Event Hubs | `__fullyQualifiedNamespace` | `mynamespace.servicebus.windows.net` |
+| Storage (Blobs) | `__serviceUri` | `https://mystorage.blob.core.windows.net` |
+| Storage (Queues) | `__queueServiceUri` | `https://mystorage.queue.core.windows.net` |
+| Cosmos DB | `__accountEndpoint` | `https://mycosmos.documents.azure.com:443/` |
+| AzureWebJobsStorage | `__accountName` | `mystorageaccount` |
+
+### Required RBAC Roles
+
+| Service | Operation | Role |
+|---------|-----------|------|
+| Service Bus | Trigger (receive) | Azure Service Bus Data Receiver |
+| Service Bus | Output (send) | Azure Service Bus Data Sender |
+| Event Hubs | Trigger (receive) | Azure Event Hubs Data Receiver |
+| Event Hubs | Output (send) | Azure Event Hubs Data Sender |
+| Blob Storage | Trigger/Input/Output | Storage Blob Data Contributor |
+| Queue Storage | Trigger/Output | Storage Queue Data Contributor |
+| Cosmos DB | Trigger/Input/Output | Cosmos DB Built-in Data Contributor |
+| Key Vault | Read secrets | Key Vault Secrets User |
+| Storage (WebJobs) | Runtime storage | Storage Blob Data Owner + Storage Queue Data Contributor |
+
+### Key Vault Reference Syntax
+
+```
+# Full URI (with optional version)
+@Microsoft.KeyVault(SecretUri=https://myvault.vault.azure.net/secrets/MySecret/)
+
+# Short form
+@Microsoft.KeyVault(VaultName=myvault;SecretName=MySecret)
+
+# With specific version
+@Microsoft.KeyVault(VaultName=myvault;SecretName=MySecret;SecretVersion=abc123)
+```
+
+### Identity Gotchas
+
+1. **Double underscore (`__`)** in setting names indicates identity-based connection.
+2. **Key Vault references** need the managed identity to have Key Vault access (policy or RBAC).
+3. **AzureWebJobsStorage** requires **Storage Blob Data Owner** (not just Contributor) for identity-based access.
+4. **Role assignment propagation** can take up to 5 minutes after creation.
+5. **User-assigned identity** must be specified in the connection setting if multiple identities are assigned.

@@ -282,3 +282,63 @@ You have an Azure Function on the Consumption plan triggered by Azure Storage Qu
 
 On the Consumption plan, the Azure Functions scale controller monitors queue length and the rate of new messages. It gradually adds instances to process the queue, with a maximum of 200 instances. Each instance processes multiple messages (controlled by `batchSize` in host.json, default 16). The scaling is automatic and event-driven -- you do not configure instance counts manually. Scaling is not 1:1 with messages.
 </details>
+
+---
+
+## Question (MI-1) --- Identity-Based Service Bus Connection
+
+You want to configure an Azure Function with a Service Bus trigger that uses managed identity instead of a connection string. Which app setting should you configure?
+
+- A) `ServiceBusConnection = "Endpoint=sb://mynamespace.servicebus.windows.net/"`
+- B) `ServiceBusConnection__fullyQualifiedNamespace = "mynamespace.servicebus.windows.net"`
+- C) `ServiceBusConnection__connectionString = "mynamespace.servicebus.windows.net"`
+- D) `ServiceBusConnection__managedIdentity = "true"`
+
+<details>
+<summary>Answer</summary>
+
+**B) `ServiceBusConnection__fullyQualifiedNamespace = "mynamespace.servicebus.windows.net"`**
+
+Identity-based connections use the `__fullyQualifiedNamespace` suffix (double underscore) to indicate that the Functions runtime should authenticate using managed identity instead of a connection string. Option A is a partial connection string, not identity-based. Options C and D use incorrect suffixes.
+
+</details>
+
+---
+
+## Question (MI-2) --- Key Vault Reference Syntax
+
+You need to store an API key in Azure Key Vault and reference it from an Azure Function app setting. Which syntax is correct?
+
+- A) `MyApiKey = "keyvault://myvault/secrets/ApiKey"`
+- B) `MyApiKey = "@Microsoft.KeyVault(VaultName=myvault;SecretName=ApiKey)"`
+- C) `MyApiKey = "${keyvault:myvault:ApiKey}"`
+- D) `MyApiKey = "Microsoft.KeyVault.Secret(myvault, ApiKey)"`
+
+<details>
+<summary>Answer</summary>
+
+**B) `MyApiKey = "@Microsoft.KeyVault(VaultName=myvault;SecretName=ApiKey)"`**
+
+Key Vault references in Azure Function app settings use the `@Microsoft.KeyVault(...)` syntax. The function app's managed identity must have access to the Key Vault (via access policy or RBAC with Key Vault Secrets User role). The other formats are not valid Key Vault reference syntaxes.
+
+</details>
+
+---
+
+## Question (MI-3) --- AzureWebJobsStorage Identity
+
+You are removing all connection strings from your Azure Function app. What role does the function app's managed identity need on the storage account used for AzureWebJobsStorage?
+
+- A) Storage Blob Data Contributor
+- B) Storage Blob Data Owner and Storage Queue Data Contributor
+- C) Storage Account Contributor
+- D) Reader and Data Access
+
+<details>
+<summary>Answer</summary>
+
+**B) Storage Blob Data Owner and Storage Queue Data Contributor**
+
+The AzureWebJobsStorage identity-based connection requires **Storage Blob Data Owner** (not just Contributor, because the runtime needs to manage blob leases) and **Storage Queue Data Contributor** (for internal queue operations). Storage Account Contributor is a management-plane role and does not grant data-plane access. Reader and Data Access is insufficient.
+
+</details>
