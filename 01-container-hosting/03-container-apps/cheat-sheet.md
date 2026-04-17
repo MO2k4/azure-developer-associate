@@ -286,3 +286,80 @@ az containerapp delete --name myApp --resource-group myRG --yes
 | Do you need Dapr? | Container Apps (built-in) or AKS (extension) |
 | Do you need StatefulSets or DaemonSets? | AKS |
 | Do you need the simplest path to run a container? | ACI |
+
+---
+
+## KEDA Scaling Rules
+
+```bash
+# Azure Service Bus scaler
+az containerapp update --name myApp --resource-group myRG \
+  --scale-rule-name sb-rule --scale-rule-type azure-servicebus \
+  --scale-rule-metadata queueName=orders namespace=my-sb messageCount=5 \
+  --scale-rule-auth "connection=sb-conn"
+
+# Azure Event Hubs scaler
+az containerapp update --name myApp --resource-group myRG \
+  --scale-rule-name eh-rule --scale-rule-type azure-eventhub \
+  --scale-rule-metadata consumerGroup=mygroup unprocessedEventThreshold=64 blobContainer=checkpoints \
+  --scale-rule-auth "connection=eh-conn" "storageConnection=storage-conn"
+
+# Azure Storage Queue scaler
+az containerapp update --name myApp --resource-group myRG \
+  --scale-rule-name queue-rule --scale-rule-type azure-queue \
+  --scale-rule-metadata queueName=work-items accountName=mystorage queueLength=10 \
+  --scale-rule-auth "connection=storage-conn"
+
+# Cron scaler (scale on schedule)
+az containerapp update --name myApp --resource-group myRG \
+  --scale-rule-name cron-rule --scale-rule-type cron \
+  --scale-rule-metadata timezone=UTC start="0 8 * * *" end="0 18 * * *" desiredReplicas=5
+```
+
+## Revision Management
+
+```bash
+# Set revision mode
+az containerapp revision set-mode --name myApp --resource-group myRG --mode multiple
+
+# List revisions
+az containerapp revision list --name myApp --resource-group myRG -o table
+
+# Deactivate a revision
+az containerapp revision deactivate --name myApp --resource-group myRG --revision <name>
+
+# Activate a revision
+az containerapp revision activate --name myApp --resource-group myRG --revision <name>
+
+# Set traffic weights (canary: 90/10)
+az containerapp ingress traffic set --name myApp --resource-group myRG \
+  --revision-weight "myApp--stable=90" "myApp--canary=10"
+
+# Add a label to a revision
+az containerapp revision label add --name myApp --resource-group myRG \
+  --label stable --revision myApp--v2
+
+# Remove a label
+az containerapp revision label remove --name myApp --resource-group myRG --label canary
+
+# Copy a revision (create new with modifications)
+az containerapp revision copy --name myApp --resource-group myRG \
+  --image myACR.azurecr.io/myapp:v3 --revision-suffix v3
+```
+
+## Health Probe Gotchas
+
+1. **Liveness probe failure restarts the container.** Readiness probe failure removes it from load balancing.
+2. **Use startup probes for slow-starting apps.** Without one, liveness probes may kill the container before it initializes.
+3. **HTTP probes expect 200-399 status codes.** Any other code is a failure.
+4. **TCP probes only check connection.** Use HTTP probes when you need to verify application health.
+5. **Container Apps supports HTTP GET and TCP Socket probes.** Exec probes (running a command) are not supported.
+
+## KEDA Scaler Defaults
+
+| Scaler | Default Threshold |
+|--------|-------------------|
+| Azure Service Bus | 5 messages per replica |
+| Azure Event Hubs | 64 unprocessed events per replica |
+| Azure Storage Queue | 5 messages per replica |
+| HTTP | 10 concurrent requests per replica |

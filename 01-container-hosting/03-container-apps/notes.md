@@ -416,3 +416,279 @@ az containerapp create \
 2. Do you need event-driven scaling, microservices, or Dapr? --> **Container Apps**
 3. Do you need a simple, short-lived container? --> **ACI**
 4. Do you need to store container images? --> **ACR**
+
+---
+
+## 5. KEDA Scalers (Deep Dive)
+
+### What is KEDA?
+
+KEDA (Kubernetes Event-Driven Autoscaling) is the scaling engine behind Container Apps. It allows scaling based on event sources beyond just HTTP requests.
+
+### Azure Service Bus Scaler
+
+```bash
+az containerapp create --name bus-processor \
+  --resource-group myRG --environment myEnv \
+  --image myACR.azurecr.io/processor:v1 \
+  --secrets "sb-conn=<service-bus-connection-string>" \
+  --min-replicas 0 --max-replicas 20 \
+  --scale-rule-name servicebus-rule \
+  --scale-rule-type azure-servicebus \
+  --scale-rule-metadata \
+    queueName=orders \
+    namespace=my-sb-namespace \
+    messageCount=5 \
+  --scale-rule-auth "connection=sb-conn"
+```
+
+Key parameters:
+- `queueName` or `topicName` + `subscriptionName` -- the Service Bus entity to monitor
+- `messageCount` -- target number of messages per replica (default: 5)
+- `connection` -- connection string (referenced from secrets)
+
+### Event Hubs Scaler
+
+```bash
+az containerapp update --name eh-processor \
+  --resource-group myRG \
+  --scale-rule-name eventhubs-rule \
+  --scale-rule-type azure-eventhub \
+  --scale-rule-metadata \
+    consumerGroup=mygroup \
+    unprocessedEventThreshold=64 \
+    blobContainer=checkpoints \
+  --scale-rule-auth \
+    "connection=eh-conn" \
+    "storageConnection=storage-conn"
+```
+
+Key parameters:
+- `consumerGroup` -- Event Hub consumer group
+- `unprocessedEventThreshold` -- unprocessed events per replica (default: 64)
+- Requires a blob storage connection for checkpoint management
+
+### Storage Queue Scaler
+
+```bash
+az containerapp update --name queue-worker \
+  --resource-group myRG \
+  --scale-rule-name queue-rule \
+  --scale-rule-type azure-queue \
+  --scale-rule-metadata \
+    queueName=work-items \
+    accountName=mystorageaccount \
+    queueLength=10 \
+  --scale-rule-auth "connection=storage-conn"
+```
+
+Key parameters:
+- `queueName` -- Storage Queue name
+- `queueLength` -- target messages per replica (default: 5)
+
+### HTTP Scaler
+
+```bash
+az containerapp update --name web-api \
+  --resource-group myRG \
+  --scale-rule-name http-rule \
+  --scale-rule-type http \
+  --scale-rule-http-concurrency 50
+```
+
+The HTTP scaler is the only built-in scaler (not KEDA). It scales based on concurrent HTTP requests.
+
+### Custom KEDA Scalers
+
+Any KEDA-supported scaler can be used:
+
+```bash
+az containerapp update --name custom-app \
+  --resource-group myRG \
+  --scale-rule-name cron-rule \
+  --scale-rule-type cron \
+  --scale-rule-metadata \
+    timezone=America/New_York \
+    start="0 8 * * *" \
+    end="0 18 * * *" \
+    desiredReplicas=5
+```
+
+### KEDA Scaler Comparison
+
+| Scaler | Metric | Default Threshold | Auth Required |
+|--------|--------|-------------------|---------------|
+| Azure Service Bus | Message count | 5 per replica | Connection string |
+| Azure Event Hubs | Unprocessed events | 64 per replica | Connection + storage |
+| Azure Storage Queue | Queue length | 5 per replica | Connection string |
+| HTTP | Concurrent requests | 10 per replica | None |
+| Cron | Schedule | N/A | None |
+| Prometheus | Custom metric | User-defined | Endpoint URL |
+
+**Exam tip:** HTTP scaler is built-in (not KEDA). All other scalers use KEDA. If a question mentions event-driven scaling to zero, the answer involves KEDA scalers with `minReplicas: 0`.
+
+---
+
+## 6. Revision Management (Deep Dive)
+
+### Revision Lifecycle
+
+```
+Create App --> Revision 1 (active, 100% traffic)
+Update image --> Revision 2 (active, 100% traffic in Single mode)
+                            (configurable traffic in Multiple mode)
+```
+
+### Activation and Deactivation
+
+```bash
+# Deactivate a revision (stops all replicas, no traffic)
+az containerapp revision deactivate \
+  --name myApp --resource-group myRG \
+  --revision myApp--rev1
+
+# Reactivate a revision
+az containerapp revision activate \
+  --name myApp --resource-group myRG \
+  --revision myApp--rev1
+
+# List revisions with status
+az containerapp revision list \
+  --name myApp --resource-group myRG \
+  --output table
+```
+
+Deactivated revisions:
+- Consume no compute resources (no cost)
+- Cannot receive traffic
+- Retain their configuration for reactivation
+- Are not deleted -- they can be reactivated
+
+### Traffic Splitting Strategies
+
+#### Canary Deployment
+
+```bash
+# Route 10% of traffic to the new revision
+az containerapp ingress traffic set \
+  --name myApp --resource-group myRG \
+  --revision-weight "myApp--stable=90" "myApp--canary=10"
+```
+
+#### Blue/Green Deployment
+
+```bash
+# Route all traffic to green (new) revision
+az containerapp ingress traffic set \
+  --name myApp --resource-group myRG \
+  --revision-weight "myApp--green=100"
+
+# Rollback: shift all traffic back to blue
+az containerapp ingress traffic set \
+  --name myApp --resource-group myRG \
+  --revision-weight "myApp--blue=100"
+```
+
+#### Gradual Rollout
+
+```bash
+# Phase 1: 20% to new
+az containerapp ingress traffic set --name myApp --resource-group myRG \
+  --revision-weight "myApp--v1=80" "myApp--v2=20"
+
+# Phase 2: 50% to new
+az containerapp ingress traffic set --name myApp --resource-group myRG \
+  --revision-weight "myApp--v1=50" "myApp--v2=50"
+
+# Phase 3: 100% to new
+az containerapp ingress traffic set --name myApp --resource-group myRG \
+  --revision-weight "myApp--v2=100"
+
+# Deactivate old revision
+az containerapp revision deactivate --name myApp --resource-group myRG \
+  --revision myApp--v1
+```
+
+### Revision Labels
+
+Labels provide named URLs for direct revision access:
+
+```bash
+az containerapp revision label add \
+  --name myApp --resource-group myRG \
+  --label stable --revision myApp--v2
+
+# Access via: https://stable---myApp.region.azurecontainerapps.io
+```
+
+### Revision-Scope vs Application-Scope Changes
+
+| Change Type | Creates New Revision | Examples |
+|-------------|---------------------|----------|
+| **Revision-scope** | Yes | Container image, environment variables, resources, scaling rules, Dapr settings |
+| **Application-scope** | No | Secrets, traffic splitting rules, ingress settings, custom domains |
+
+---
+
+## 7. Health Probes
+
+### Types of Health Probes
+
+| Probe | Purpose | Failure Behavior |
+|-------|---------|-----------------|
+| **Liveness** | Is the container alive? | Restarts the container |
+| **Readiness** | Is the container ready to serve traffic? | Removes from load balancer (no traffic) |
+| **Startup** | Has the container finished starting? | Blocks liveness/readiness until success |
+
+### Configuring Health Probes (YAML)
+
+```yaml
+properties:
+  template:
+    containers:
+    - name: myapp
+      image: myACR.azurecr.io/myapp:v1
+      probes:
+      - type: liveness
+        httpGet:
+          path: /healthz
+          port: 80
+        initialDelaySeconds: 10
+        periodSeconds: 15
+        failureThreshold: 3
+        timeoutSeconds: 5
+      - type: readiness
+        httpGet:
+          path: /ready
+          port: 80
+        initialDelaySeconds: 5
+        periodSeconds: 10
+        failureThreshold: 3
+      - type: startup
+        httpGet:
+          path: /startup
+          port: 80
+        initialDelaySeconds: 0
+        periodSeconds: 5
+        failureThreshold: 30
+        timeoutSeconds: 3
+```
+
+### Probe Mechanisms
+
+| Mechanism | Description | Use Case |
+|-----------|-------------|----------|
+| **HTTP GET** | Sends HTTP request; success = 200-399 | Web APIs, HTTP services |
+| **TCP Socket** | Opens TCP connection; success = connection established | Non-HTTP services (databases, message brokers) |
+
+### Probe Parameters
+
+| Parameter | Default | Description |
+|-----------|---------|-------------|
+| `initialDelaySeconds` | 0 | Seconds before first probe |
+| `periodSeconds` | 10 | Interval between probes |
+| `timeoutSeconds` | 1 | Timeout for probe response |
+| `failureThreshold` | 3 | Failures before taking action |
+| `successThreshold` | 1 | Successes required after failure |
+
+**Exam tip:** Use startup probes for slow-starting applications. Without a startup probe, the liveness probe may kill the container before it finishes starting. The startup probe delays liveness/readiness checks until the application is ready.

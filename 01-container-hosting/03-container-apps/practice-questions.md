@@ -297,3 +297,103 @@ You run a container in Azure Container Instances that generates report files. Th
 Azure Files is the only ACI volume type that persists data beyond the container lifecycle. The Azure Files share exists independently of the container, so data remains available after the container stops, restarts, or is deleted. `emptyDir` is temporary and lost when the container group is removed. `secret` volumes are for mounting sensitive values, not for persisting files. `gitRepo` is read-only and clones a repository at startup.
 
 </details>
+
+---
+
+## Question 16 - KEDA Service Bus Scaler
+
+You have a Container App that processes messages from an Azure Service Bus topic subscription. During idle periods, there are no messages. You want the app to scale to zero and scale up when messages arrive. Which scaling configuration should you use?
+
+- A) HTTP scaler with min replicas 0
+- B) Azure Service Bus KEDA scaler with min replicas 0
+- C) CPU scaler with min replicas 0
+- D) Manual scaling with 0 replicas
+
+<details>
+<summary>Answer</summary>
+
+**B) Azure Service Bus KEDA scaler with min replicas 0**
+
+The Azure Service Bus KEDA scaler monitors the message count in a queue or topic subscription and scales the app accordingly. With `minReplicas: 0`, the app scales to zero when there are no messages. HTTP scaler only responds to HTTP requests, not queue messages. CPU scaler reacts to CPU load, which would be zero without messages. Manual scaling does not respond to events.
+
+</details>
+
+---
+
+## Question 17 - Revision Deactivation
+
+You have a Container App in Multiple revision mode with three active revisions. You deactivate revision 2. What happens?
+
+- A) Revision 2 is deleted permanently
+- B) Revision 2's replicas are stopped and it receives no traffic, but can be reactivated
+- C) All traffic is automatically redistributed to revisions 1 and 3
+- D) The app switches to Single revision mode
+
+<details>
+<summary>Answer</summary>
+
+**B) Revision 2's replicas are stopped and it receives no traffic, but can be reactivated**
+
+Deactivating a revision stops its replicas (no compute cost) and prevents it from receiving traffic. The revision is not deleted and can be reactivated later. Traffic that was going to revision 2 is redistributed among remaining active revisions proportionally. The app remains in Multiple revision mode.
+
+</details>
+
+---
+
+## Question 18 - Health Probes
+
+Your Container App takes 60 seconds to initialize. Pods are being restarted before initialization completes. Which probe should you add?
+
+- A) A liveness probe with a 60-second timeout
+- B) A readiness probe with initialDelaySeconds of 60
+- C) A startup probe with a high failureThreshold
+- D) An HTTP health check on the ingress
+
+<details>
+<summary>Answer</summary>
+
+**C) A startup probe with a high failureThreshold**
+
+A startup probe blocks liveness and readiness probes until it succeeds. By setting a high `failureThreshold` (e.g., 30) with a `periodSeconds` of 5, you give the app 150 seconds to start. Once the startup probe succeeds, liveness and readiness probes take over. A liveness probe with a 60-second timeout still runs during startup and may kill the container. A readiness probe with delay only prevents traffic routing but does not prevent liveness kills.
+
+</details>
+
+---
+
+## Question 19 - Event Hubs Scaler
+
+You configure an Azure Event Hubs KEDA scaler for your Container App. In addition to the Event Hub connection string, what other connection is required?
+
+- A) Azure SQL connection string for offset tracking
+- B) Azure Blob Storage connection string for checkpointing
+- C) Azure Cosmos DB connection string for state storage
+- D) No additional connection is required
+
+<details>
+<summary>Answer</summary>
+
+**B) Azure Blob Storage connection string for checkpointing**
+
+The Event Hubs KEDA scaler requires a Blob Storage connection string to read consumer group checkpoint data. The scaler uses this checkpoint information to determine how many unprocessed events exist. Without it, the scaler cannot calculate the lag between processed and available events.
+
+</details>
+
+---
+
+## Question 20 - Traffic Splitting
+
+You deploy version 2 of your Container App and want to route 10% of traffic to it for testing while keeping 90% on version 1. After verifying version 2 works, you want to gradually increase traffic. Which revision mode and approach should you use?
+
+- A) Single revision mode with a DNS-based load balancer
+- B) Multiple revision mode with percentage-based traffic splitting
+- C) Single revision mode with Blue/Green deployment
+- D) Multiple revision mode with label-based routing only
+
+<details>
+<summary>Answer</summary>
+
+**B) Multiple revision mode with percentage-based traffic splitting**
+
+Multiple revision mode allows multiple revisions to be active simultaneously with traffic split by percentage. You can start at 90/10 and gradually shift to 0/100 as confidence builds. Single revision mode deactivates old revisions and does not support traffic splitting. Label-based routing provides direct access to specific revisions but does not split random traffic.
+
+</details>
